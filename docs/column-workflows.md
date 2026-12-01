@@ -309,6 +309,24 @@ application/reconfiguration turns and KittyClaw project chat. Plans describe eac
 order; approved changes reload and verify gates, mode, evidence timing, explicit fallback and
 independent schedules. `ProjectTemplate/**` remains application-neutral.
 
+## Workflow definition files
+
+Processor definitions use `.agents/processors/column-<id>/processor.json`; scheduled
+columns use `.agents/schedules/column-<id>/tasks.json`. These versioned files are
+host-read configuration, and SQLite contains their runtime projection.
+
+The configured workspace is the trusted root. Saves and deletions reject existing
+symbolic links or reparse points along their definition path before modifying it.
+Discovery skips linked files and directories rather than importing outside
+configuration. Processor migration and durable-write destinations use the same
+path checks. Ordinary definition edits and route repair remain supported.
+
+Pipeline-kit analysis rejects a linked definition root required by the kit.
+Installation checks each newly allocated column destination before journaling it,
+so a refused linked destination still allows rollback of artifacts already created
+inside the project. These checks cover existing links; concurrent filesystem
+replacement and provider-owned tools are separate boundaries.
+
 ## Scheduled column tasks
 
 Columns can own durable cron tasks that execute an ordered action chain without launching an agent. Each run checkpoints completed actions in the project database so a host restart resumes only the unfinished portion. If the project starts paused, interrupted runs are recovered but held in memory; they resume after the project is unpaused, and newly due tasks are not claimed while it remains paused.

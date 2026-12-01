@@ -186,6 +186,8 @@ public sealed partial class PipelineImportService(
         preview.RequiredApprovals = ComputeRequiredApprovals(kit);
 
         var workspace = projects.ResolveWorkspacePath(project);
+        preview.Blockages.AddRange(DefinitionRootIssues(kit, workspace));
+        if (preview.Blockages.Count != 0) return preview;
         var skillsRoot = Path.Combine(workspace, ".agents", "skills");
         if (kit.ReferencedSkills.Count != 0 && ProjectSkillService.HasLinkedRoot(skillsRoot))
         {
@@ -269,6 +271,8 @@ public sealed partial class PipelineImportService(
             throw new PipelineImportRejectedException(issues);
 
         var workspace = projects.ResolveWorkspacePath(project);
+        var definitionIssues = DefinitionRootIssues(kit, workspace);
+        if (definitionIssues.Count != 0) throw new PipelineImportRejectedException(definitionIssues);
         var skillsRoot = Path.Combine(workspace, ".agents", "skills");
         if (kit.ReferencedSkills.Count != 0 && ProjectSkillService.HasLinkedRoot(skillsRoot))
             throw new PipelineImportRejectedException([LinkedSkillsRootIssue()]);
@@ -460,6 +464,7 @@ public sealed partial class PipelineImportService(
             {
                 if (column.Processor is not { } processor) continue;
                 var columnId = columnIds[column.Key];
+                _ = await processors.GetDefinitionPathAsync(projectSlug, columnId);
                 journal.ProcessorColumnIds.Add(columnId);
 
                 int? MapColumn(string? key) => key is null ? null : columnIds[key];
@@ -495,6 +500,7 @@ public sealed partial class PipelineImportService(
             foreach (var column in portable.Columns.Where(column => column.ScheduledTasks.Count > 0))
             {
                 var columnId = columnIds[column.Key];
+                _ = await schedules.GetDefinitionPathAsync(projectSlug, columnId);
                 journal.ScheduledColumnIds.Add(columnId);
                 await schedules.SaveColumnAsync(projectSlug, columnId, column.ScheduledTasks.Select(task =>
                     new ColumnScheduledTask
@@ -607,6 +613,24 @@ public sealed partial class PipelineImportService(
         var approvals = new SortedSet<string>(kit.RiskyActionTypes, StringComparer.Ordinal);
         if (kit.ScriptFiles.Count > 0) approvals.Add(EmbeddedScriptsApproval);
         return [.. approvals];
+    }
+
+    private static List<PipelineImportIssue> DefinitionRootIssues(ParsedKit kit, string workspace)
+    {
+        var roots = new List<string>();
+        if (kit.Pipeline.Columns.Any(column => column.Processor is not null)) roots.Add("processors");
+        if (kit.Pipeline.Columns.Any(column => column.ScheduledTasks.Count > 0)) roots.Add("schedules");
+        var issues = new List<PipelineImportIssue>();
+        foreach (var root in roots)
+        {
+            try { AgentContextFiles.RequirePath(workspace, Path.Combine(workspace, ".agents", root)); }
+            catch (InvalidOperationException)
+            {
+                issues.Add(new PipelineImportIssue("linked-definition-root", $".agents/{root}",
+                    "Workflow definition directories cannot be symbolic links or reparse points."));
+            }
+        }
+        return issues;
     }
 
     private static PipelineImportIssue LinkedSkillsRootIssue() => new(

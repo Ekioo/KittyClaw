@@ -26,7 +26,9 @@ Unknown format versions, path traversal, links, executable binaries, nested arch
 A kit that references project skills requires ordinary project skill roots.
 Existing skill directories that contain symbolic links or reparse points are
 ineligible for identical-content reuse. Choose a new slug for an embedded skill
-when its original slug is occupied by such a directory.
+when its original slug is occupied by such a directory. The kit's processor and
+schedule destinations must also satisfy the shared
+[workflow definition path policy](column-workflows.md#workflow-definition-files).
 
 ## Temporal configuration and portable options
 
