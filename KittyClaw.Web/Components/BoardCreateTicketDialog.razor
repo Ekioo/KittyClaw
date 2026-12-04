@@ -1,5 +1,8 @@
+@using KittyClaw.Core.Automation
+@using KittyClaw.Web.Api
 @using KittyClaw.Web.Services
 @inject TicketIntakeService Intake
+@inject ConversationModelCatalog ModelCatalog
 @inject TicketService TicketService
 @inject LabelService LabelService
 @inject EscapeKeyStack EscapeStack
@@ -17,10 +20,22 @@
         <div id="intake-assisted-panel" class="ticket-intake-panel" role="tabpanel" aria-labelledby="intake-assisted-tab" hidden="@(!_assisted)">
             <ConversationView @ref="_messagesView">
                 <ConversationMessage Markdown="false">@L["IntakeWelcome"]</ConversationMessage>
-                @foreach (var message in _messages)
+                @foreach (var message in DisplayMessages)
                 {
                     <ConversationMessage Role="@message.Role">
-                        @((MarkupString)KittyClaw.Web.Markdown.ChatMarkdownRenderer.Render(message.Text))
+                        @if (message.Images is { Count: > 0 })
+                        {
+                            <div class="chat-message-images">
+                                @foreach (var image in message.Images)
+                                {
+                                    <img class="chat-message-image" src="@image.DataUrl" alt="@image.Name" loading="lazy" />
+                                }
+                            </div>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(message.Text))
+                        {
+                            @((MarkupString)KittyClaw.Web.Markdown.ChatMarkdownRenderer.Render(message.Text))
+                        }
                     </ConversationMessage>
                 }
                 @if (_thinking)
@@ -79,13 +94,46 @@
     <Composer>
         @if (_assisted)
         {
-            <ConversationComposer IsBusy="@_thinking" CanSend="@(!string.IsNullOrWhiteSpace(_input))" Disabled="@_creating"
-                                  OnSend="() => ConverseAsync(false)" OnStop="StopIntake">
+            <ConversationComposer IsBusy="@_thinking" CanSend="@(_modelsLoaded && HasInput)"
+                                  Disabled="@(ComposerLocked || IsReadingImages)"
+                                  OnSend="() => ConverseAsync(false)" OnStop="StopIntake" OnAttach="AttachImagesAsync">
+                <Tray>
+                    @if (_pasteError is not null || IsReadingImages || _pendingImages.Count > 0)
+                    {
+                        <div class="chat-paste-tray" aria-live="polite">
+                            @if (_pasteError is not null)
+                            {
+                                <div class="chat-paste-error" role="alert">@_pasteError</div>
+                            }
+                            @if (IsReadingImages)
+                            {
+                                <div class="chat-paste-status" role="status">@L["ChatImageLoading"]</div>
+                            }
+                            <div class="chat-paste-previews">
+                                @foreach (var image in _pendingImages)
+                                {
+                                    <div class="chat-paste-preview">
+                                        <img src="@image.DataUrl" alt="@image.Name" />
+                                        <button type="button" class="chat-paste-remove" disabled="@_thinking"
+                                                @onclick="() => RemoveImage(image)" title="@L.Get("ChatImageRemove", image.Name)"
+                                                aria-label="@L.Get("ChatImageRemove", image.Name)">×</button>
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    }
+                </Tray>
                 <Editor>
                     <textarea id="ticket-intake-input" @ref="_inputRef" aria-label="@L["IntakeMessage"]"
                               placeholder="@L["ChatPlaceholder"]" @bind="_input" @bind:event="oninput"
-                              disabled="@(_thinking || _creating)" maxlength="20000"></textarea>
+                              disabled="@ComposerLocked" maxlength="20000"></textarea>
                 </Editor>
+                <ModelPicker>
+                    <ModelSelect Groups="_modelGroups" Value="@SelectedModel" ValueChanged="ChangeModel"
+                                 AriaLabel="@L["ProcessorModel"]" Disabled="@(ComposerLocked || !_modelsLoaded)" OpenUp="true" />
+                    <ConversationEffortSelect Model="@SelectedModel" Value="@SelectedEffort" ValueChanged="value => _selectedEffort = value"
+                                              Disabled="@(ComposerLocked || !_modelsLoaded)" />
+                </ModelPicker>
             </ConversationComposer>
         }
     </Composer>
@@ -94,7 +142,8 @@
         @if (_assisted)
         {
             <label class="ticket-intake-auto"><input type="checkbox" @bind="_autoCreate" disabled="@_thinking" /> @L["IntakeAutoCreate"]</label>
-            <button class="tile-config-accept" @onclick="CreateNowAsync" disabled="@(_thinking || _creating || (_messages.Count == 0 && string.IsNullOrWhiteSpace(_input)))">@L["IntakeCreateNow"]</button>
+            <button class="tile-config-accept" @onclick="CreateNowAsync"
+                    disabled="@(ComposerLocked || IsReadingImages || !_modelsLoaded || (_messages.Count == 0 && !HasInput))">@L["IntakeCreateNow"]</button>
         }
         else
         {
@@ -113,6 +162,22 @@
     private bool _assisted = true, _thinking, _autoCreate = true, _ready, _disposed, _created;
     private string _input = "";
     private readonly List<TicketIntakeMessage> _messages = [];
+    private TicketIntakeMessage? _outgoingMessage;
+    private IEnumerable<TicketIntakeMessage> DisplayMessages =>
+        _outgoingMessage is null ? _messages : _messages.Append(_outgoingMessage);
+    private readonly List<ChatImageDto> _pendingImages = [];
+    private int _imageReads;
+    private string? _pasteError;
+    private bool IsReadingImages => _imageReads > 0;
+    private bool HasInput => !string.IsNullOrWhiteSpace(_input) || _pendingImages.Count > 0;
+    private bool ComposerLocked => !_draftLoaded || _thinking || _creating;
+    private IReadOnlyList<ModelGroup> _modelGroups = [];
+    private bool _modelsLoaded;
+    private string? _selectedModel;
+    private string? _selectedEffort;
+    private string SelectedModel => ModelGroups.ResolveDefault(_modelGroups,
+        _selectedModel ?? TicketIntakeService.PreferredModel);
+    private string SelectedEffort => ModelEffort.Effective(SelectedModel, _selectedEffort);
     private readonly CancellationTokenSource _intakeCts = new();
     private CancellationTokenSource? _turnCts;
     private DotNetObjectReference<BoardCreateTicketDialog>? _self;
@@ -140,7 +205,8 @@
 
     public sealed record IntakeDraft(bool Assisted, bool AutoCreate, bool Ready, string Input,
         List<TicketIntakeMessage> Messages, string Title, string Description,
-        TicketPriority Priority, List<int> LabelIds, List<string> AcceptanceCriteria);
+        TicketPriority Priority, List<int> LabelIds, List<string> AcceptanceCriteria,
+        string? Model = null, string? Effort = null);
 
     private async Task SaveDraftAsync()
     {
@@ -149,14 +215,19 @@
         {
             await JS.InvokeVoidAsync("ticketDraft.saveConversation", ConversationDraftKey,
                 new IntakeDraft(_assisted, _autoCreate, _ready, _input, _messages.ToList(),
-                    _title, _description, _priority, _labelIds, _acceptanceCriteria));
+                    _title, _description, _priority, _labelIds, _acceptanceCriteria, _selectedModel, _selectedEffort));
         }
         catch (Exception ex) { Logger.LogWarning(ex, "Ticket conversation draft save failed"); }
     }
 
     protected override async Task OnInitializedAsync()
     {
+        await Task.Yield();
+        var catalogTask = ModelCatalog.LoadAsync(Slug);
         _allLabels = await LabelService.ListLabelsAsync(Slug);
+        try { _modelGroups = await catalogTask; }
+        catch (Exception ex) { Logger.LogWarning(ex, "Ticket intake model catalog could not be loaded for {Project}", Slug); }
+        finally { _modelsLoaded = true; }
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -167,6 +238,7 @@
             try
             {
                 await JS.InvokeVoidAsync("chatDrawerInstallEnterGuard", _inputRef, _self);
+                await JS.InvokeVoidAsync("chatDrawerInstallPasteHandler", _inputRef, _self);
                 if (_renderedMessageCount != _messages.Count || _wasThinking != _thinking)
                 {
                     await JS.InvokeVoidAsync("chatDrawerScrollToBottom", _messagesView?.Element);
@@ -200,7 +272,8 @@
                     _priority = conversation.Priority;
                     _labelIds = conversation.LabelIds;
                     _acceptanceCriteria = conversation.AcceptanceCriteria;
-                    StateHasChanged();
+                    _selectedModel = conversation.Model;
+                    _selectedEffort = conversation.Effort;
                 }
             }
             catch (Exception ex) { Logger.LogWarning(ex, "Ticket draft initialization failed"); }
@@ -212,6 +285,7 @@
             {
                 Logger.LogWarning(ex, "Image paste initialization failed");
             }
+            if (!_disposed) StateHasChanged();
         }
         await SaveDraftAsync();
     }
@@ -226,37 +300,101 @@
     }
 
     [JSInvokable]
-    public Task OnComposerEnter(string text)
+    public Task OnComposerEnter(string text) => InvokeAsync(() =>
     {
-        if (_thinking || _creating || _disposed) return Task.CompletedTask;
+        if (ComposerLocked || !_modelsLoaded || IsReadingImages || _disposed) return Task.CompletedTask;
         _input = text;
         return ConverseAsync(false);
+    });
+
+    private void ChangeModel(string? model)
+    {
+        _selectedModel = model;
+        _selectedEffort = ModelEffort.Initial(model);
+    }
+
+    private Task AttachImagesAsync() => JS.InvokeVoidAsync("chatDrawerPickImages", _inputRef).AsTask();
+
+    [JSInvokable]
+    public Task OnImagePasteStarted(int count) => InvokeAsync(() =>
+    {
+        if (count > 0) _imageReads++;
+        _pasteError = null;
+        StateHasChanged();
+    });
+
+    [JSInvokable]
+    public Task OnImagePasted(ChatImageDto image) => InvokeAsync(() =>
+    {
+        if (ComposerLocked || _disposed) return;
+        if (_pendingImages.Count >= Endpoints.ChatImageMaxCount)
+            _pasteError = L["ChatImageTooMany"];
+        else
+            _pendingImages.Add(image);
+        StateHasChanged();
+    });
+
+    [JSInvokable]
+    public Task OnImagePasteError(string reason) => InvokeAsync(() =>
+    {
+        _pasteError = reason switch
+        {
+            "unsupported_type" => L["ChatImageUnsupported"],
+            "too_large" => L["ChatImageTooLarge"],
+            "too_many" => L["ChatImageTooMany"],
+            _ => L["ChatImageReadFailed"]
+        };
+        StateHasChanged();
+    });
+
+    [JSInvokable]
+    public Task OnImagePasteCompleted() => InvokeAsync(() =>
+    {
+        _imageReads = Math.Max(0, _imageReads - 1);
+        StateHasChanged();
+    });
+
+    private void RemoveImage(ChatImageDto image)
+    {
+        _pendingImages.Remove(image);
+        _pasteError = null;
     }
 
     private void StopIntake() => _turnCts?.Cancel();
 
-    private Task CreateNowAsync() => _ready && string.IsNullOrWhiteSpace(_input)
-        ? CreateAsync() : ConverseAsync(true);
+    private Task CreateNowAsync()
+    {
+        if (ComposerLocked || IsReadingImages || !_modelsLoaded) return Task.CompletedTask;
+        return _ready && !HasInput ? CreateAsync() : ConverseAsync(true);
+    }
 
     private async Task ConverseAsync(bool createNow)
     {
-        if (_disposed || _created || _thinking || _creating || (!createNow && string.IsNullOrWhiteSpace(_input))) return;
-        if (!string.IsNullOrWhiteSpace(_input))
-        {
-            _messages.Add(new("user", _input.Trim()));
-            _input = "";
-            _ready = false;
-        }
-        if (_messages.Count == 0) return;
+        if (_disposed || _created || ComposerLocked || IsReadingImages || !_modelsLoaded) return;
+        if (!HasInput && (!createNow || _messages.Count == 0)) return;
+        var outgoing = HasInput ? new TicketIntakeMessage("user", _input.Trim(), _pendingImages.ToArray()) : null;
+        var model = SelectedModel;
+        var effort = SelectedEffort;
+        _outgoingMessage = outgoing;
         _thinking = true;
         _creationError = null;
-        await SaveDraftAsync();
+        _pasteError = null;
+        using var turnCts = CancellationTokenSource.CreateLinkedTokenSource(_intakeCts.Token);
+        _turnCts = turnCts;
+        StateHasChanged();
         try
         {
-            using var turnCts = CancellationTokenSource.CreateLinkedTokenSource(_intakeCts.Token);
-            _turnCts = turnCts;
-            var reply = await Intake.ReplyAsync(Slug, _messages.ToArray(), createNow, turnCts.Token);
+            await SaveDraftAsync();
+            var reply = await Intake.ReplyAsync(Slug, DisplayMessages.ToArray(), createNow, model, effort, turnCts.Token);
+            turnCts.Token.ThrowIfCancellationRequested();
             if (_disposed) return;
+            if (outgoing is not null)
+            {
+                _messages.Add(outgoing);
+                _input = "";
+                _pendingImages.Clear();
+                _outgoingMessage = null;
+            }
             _messages.Add(new("assistant", reply.Message));
             _ready = reply.Ready;
             if (reply.Ready)
@@ -269,17 +407,25 @@
                 else _messages.Add(new("assistant", L["IntakeReview"]));
             }
         }
-        catch (OperationCanceledException) when (_disposed || _turnCts?.IsCancellationRequested == true) { }
+        catch (OperationCanceledException) when (turnCts.IsCancellationRequested) { }
         catch (Exception ex)
         {
             Logger.LogWarning(ex, "Ticket intake failed for {Project}", Slug);
             _creationError = ex.Message;
         }
-        finally { _turnCts = null; _thinking = false; await SaveDraftAsync(); }
+        finally
+        {
+            _turnCts = null;
+            _outgoingMessage = null;
+            _thinking = false;
+            await SaveDraftAsync();
+            if (!_disposed) StateHasChanged();
+        }
     }
 
     private async Task CloseAsync()
     {
+        StopIntake();
         await SaveDraftAsync();
         await OnClosed.InvokeAsync();
     }

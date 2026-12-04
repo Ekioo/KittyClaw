@@ -401,7 +401,7 @@ public static partial class Endpoints
     }
 
     private const long ChatImageMaxBytes = 5 * 1024 * 1024;
-    private const int ChatImageMaxCount = 5;
+    internal const int ChatImageMaxCount = 5;
     private static readonly HashSet<string> ChatImageAllowedMime = new(StringComparer.OrdinalIgnoreCase)
     {
         "image/jpeg", "image/png", "image/gif", "image/webp",
@@ -475,7 +475,7 @@ public static partial class Endpoints
         }
     }
 
-    private static void CleanupChatImageFiles(IReadOnlyList<string> imagePaths)
+    internal static void CleanupChatImageFiles(IReadOnlyList<string> imagePaths)
     {
         foreach (var path in imagePaths)
         {

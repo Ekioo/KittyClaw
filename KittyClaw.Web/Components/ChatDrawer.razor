@@ -3,6 +3,7 @@
 @using KittyClaw.Web.Services
 @using Markdig
 @inject AgentRunsState RunsState
+@inject ConversationModelCatalog ModelCatalog
 @inject NavigationManager Nav
 @inject IJSRuntime JS
 @inject LocalizationService L
@@ -242,18 +243,7 @@
                 </Tray>
                 <ModelPicker>
             <ModelSelect Groups="Groups" @bind-Value="_selectedModel" @bind-Value:after="PersistSelectedModelAsync" Disabled="@_historyLoading" OpenUp="true" />
-                <label class="chat-effort-picker">
-                    <select class="chat-drawer-model-select" aria-label="@L["ChatEffort"]" @bind="_selectedEffort" disabled="@(_historyLoading || _loading || ModelEffort.Options(_selectedModel).Count == 0)">
-                        @if (ModelEffort.Options(_selectedModel).Count == 0)
-                        {
-                            <option value="">@L["ChatEffortUnsupported"]</option>
-                        }
-                        @foreach (var effort in ModelEffort.Options(_selectedModel))
-                        {
-                            <option value="@effort">@effort</option>
-                        }
-                    </select>
-                </label>
+            <ConversationEffortSelect Model="@_selectedModel" @bind-Value="_selectedEffort" Disabled="@(_historyLoading || _loading)" />
                 </ModelPicker>
             </ConversationComposer>
         }
@@ -301,14 +291,8 @@
     private string _selectedEffort = ModelEffort.Initial(DefaultModel);
     private string? _sessionModel; // model used by the current session (for detecting changes)
     private string? _streamingText;
-    private List<string> _ollamaModels = new();
-    private List<string> _grokModels = new();
-    private List<string> _codexModels = new();
-    private List<string> _mistralModels = new();
-    private List<string> _deepSeekModels = new();
-    private List<string> _copilotModels = new();
     private const string DefaultModel = ClaudeModelCatalog.DefaultModel;
-    private IReadOnlyList<ModelGroup> Groups => ModelGroups.Build(_grokModels, _codexModels, _mistralModels, _deepSeekModels, _copilotModels, _ollamaModels);
+    private IReadOnlyList<ModelGroup> Groups { get; set; } = [];
     private string SelectedModelStorageKey => $"kc-chat-model-{ProjectSlug}";
 
     // Image paste (#115). Accepted clipboard images await Send() in this buffer; rejections
@@ -405,7 +389,7 @@
         // Force an initial render before any disk/network work. This matters after a reboot,
         // when model discovery and SQLite warm-up can take several seconds.
         await Task.Yield();
-        var modelCatalogTask = FetchOllamaModelsAsync();
+        var modelCatalogTask = LoadModelCatalogAsync();
         // Ticket-scoped or pre-targeted chat: skip the picker entirely.
         if (!string.IsNullOrWhiteSpace(InitialAgent))
         {
@@ -473,38 +457,16 @@
         catch (Exception ex) { Logger.LogDebug(ex, "Selected chat model could not be restored for project {ProjectSlug}; keeping the current model", ProjectSlug); }
     }
 
-    private async Task FetchOllamaModelsAsync()
+    private async Task LoadModelCatalogAsync()
     {
         if (string.IsNullOrWhiteSpace(ProjectSlug)) return;
-        using var http = HttpFactory.CreateClient("KittyClawLocal");
-        var ollamaTask = TryFetchModelsAsync(http, $"/api/projects/{ProjectSlug}/ollama-models", "ollama");
-        var grokTask = TryFetchModelsAsync(http, "/api/grok-models", "grok");
-        var codexTask = TryFetchModelsAsync(http, "/api/codex-models", "codex");
-        var mistralTask = TryFetchModelsAsync(http, "/api/mistral-models", "mistral");
-        var deepSeekTask = TryFetchModelsAsync(http, "/api/deepseek-models", "deepseek");
-        var copilotTask = TryFetchModelsAsync(http, "/api/copilot-models", "copilot");
-        await Task.WhenAll(ollamaTask, grokTask, codexTask, mistralTask, deepSeekTask, copilotTask);
-        _ollamaModels = await ollamaTask;
-        _grokModels = await grokTask;
-        _codexModels = await codexTask;
-        _mistralModels = await mistralTask;
-        _deepSeekModels = await deepSeekTask;
-        _copilotModels = await copilotTask;
+        try { Groups = await ModelCatalog.LoadAsync(ProjectSlug); }
+        catch (Exception ex) { Logger.LogDebug(ex, "Chat model catalog could not be loaded for project {ProjectSlug}", ProjectSlug); }
         if (_sessionModel is null)
         {
             _selectedModel = ModelGroups.ResolveDefault(Groups, _selectedModel);
             _selectedEffort = ModelEffort.Effective(_selectedModel, _selectedEffort);
             await RestoreRememberedModelAsync();
-        }
-    }
-
-    private async Task<List<string>> TryFetchModelsAsync(HttpClient http, string uri, string provider)
-    {
-        try { return await http.GetFromJsonAsync<List<string>>(uri) ?? new(); }
-        catch (Exception ex)
-        {
-            Logger.LogDebug(ex, "Optional {Provider} model catalog could not be loaded for project {ProjectSlug}", provider, ProjectSlug);
-            return new();
         }
     }
 
