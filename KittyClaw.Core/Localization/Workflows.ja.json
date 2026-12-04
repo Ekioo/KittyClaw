@@ -35,7 +35,7 @@
   "WorkflowColumnUpdated": "列更新。",
   "WorkflowSkillSaved": "スキル保存；安定したキーは保持されます。",
   "WorkflowSkillCreated": "スキル作成。",
-  "MigrationWizardKicker": " LEGACY AUTOMATIONS DETECTED",
+  "MigrationWizardKicker": "従来の自動化が見つかりました",
   "MigrationWizardTitle": "安全なパイプラインに移動",
   "MigrationWizardIntro": "変更を適用する前に、プロジェクトのパイプライン、列プロセッサー、スケジュールされたタスクを確認してください。",
   "MigrationBenefitReliableTitle": "ダブリングまたはループするエージェントなし",
