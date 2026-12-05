@@ -1,5 +1,25 @@
 # REST API
 
+## Ticket history pagination
+
+`GET /api/projects/{slug}/tickets/{id}` always paginates `comments` and `activities`.
+It returns 5 entries per collection by default. Query parameters `commentsPage`
+and `activitiesPage` start at 1 and select pages independently. `pageSize` applies
+to both collections and must be between 1 and 50; there is no unlimited option.
+Invalid sizes, pages below 1 or offsets exceeding a 32-bit integer return 400.
+For example: `GET /api/projects/demo/tickets/42?commentsPage=2&activitiesPage=1&pageSize=5`.
+
+Page 1 contains the newest entries. Higher pages contain older entries; entries
+within a page remain chronological, with IDs breaking timestamp ties. All ticket
+activities, including JEV entries, are available through pagination.
+`commentsPagination` and `activitiesPagination` each expose `page`, `pageSize`,
+`totalCount`, `totalPages`, `hasMore` and nullable `nextPage`. Pages beyond the end
+return an empty collection. `hasMoreComments` mirrors `commentsPagination.hasMore`.
+Page offsets reflect the current history; new entries can shift later pages.
+
+Other ticket fields keep their existing shape. Internal UI/service reads retain
+their existing loading behavior. Write responses are unchanged.
+
 [Ticket attachments](./ticket-attachments.md) use multipart
 `POST /api/projects/{slug}/tickets/{id}/attachments` (`file` and `author`).
 The response is HTTP 201 with attachment metadata and a download URL.

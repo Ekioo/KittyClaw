@@ -454,7 +454,18 @@ public class TicketService
             ticket.ColumnId.HasValue && ownerActionColumnIds.Contains(ticket.ColumnId.Value));
     }
 
-    public async Task<Ticket?> GetTicketAsync(string projectSlug, int ticketId, int? commentLimit = null, int? activityLimit = null)
+    public Task<Ticket?> GetTicketAsync(string projectSlug, int ticketId, int? commentLimit = null, int? activityLimit = null) =>
+        LoadTicketAsync(projectSlug, ticketId, commentLimit, activityLimit);
+
+    public Task<Ticket?> GetTicketPageAsync(string projectSlug, int ticketId, TicketHistoryPageRequest? pagination = null)
+    {
+        pagination ??= new TicketHistoryPageRequest();
+        pagination.Validate();
+        return LoadTicketAsync(projectSlug, ticketId, pagination.PageSize, pagination.PageSize, pagination);
+    }
+
+    private async Task<Ticket?> LoadTicketAsync(string projectSlug, int ticketId, int? commentLimit, int? activityLimit,
+        TicketHistoryPageRequest? pagination = null)
     {
         await using var db = _projectService.GetProjectDb(projectSlug);
         await EnsureActivityTableAsync(db);
@@ -464,20 +475,36 @@ public class TicketService
         await EnsureScheduleColumnsAsync(db);
         await EnsureAgentUsageColumnsAsync(db);
         await EnsureTicketDependenciesTableAsync(db);
+        var commentOffset = pagination is null ? 0 : (pagination.CommentsPage - 1) * pagination.PageSize;
+        var activityOffset = pagination is null ? 0 : (pagination.ActivitiesPage - 1) * pagination.PageSize;
+        var includeJevActivities = pagination is not null || !activityLimit.HasValue;
         var ticket = await db.Tickets
             // Avoid multiplying comments × activities × labels for history-heavy tickets.
             .AsSplitQuery()
-            .Include(t => t.Comments.OrderByDescending(c => c.CreatedAt).ThenByDescending(c => c.Id).Take(commentLimit ?? int.MaxValue))
+            .Include(t => t.Comments.OrderByDescending(c => c.CreatedAt).ThenByDescending(c => c.Id)
+                .Skip(commentOffset).Take(commentLimit ?? int.MaxValue))
             .Include(t => t.Activities
-                .Where(a => !activityLimit.HasValue || (!a.Text.StartsWith("JEV proposal ") && !a.Text.StartsWith("Automatic routing. JEV proposal ") && !a.Text.StartsWith("JEV acceptance ") && !a.Text.StartsWith("JEV profile ")))
-                .OrderByDescending(a => a.CreatedAt).ThenByDescending(a => a.Id).Take(activityLimit ?? int.MaxValue))
+                .Where(a => includeJevActivities || (!a.Text.StartsWith("JEV proposal ") && !a.Text.StartsWith("Automatic routing. JEV proposal ") && !a.Text.StartsWith("JEV acceptance ") && !a.Text.StartsWith("JEV profile ")))
+                .OrderByDescending(a => a.CreatedAt).ThenByDescending(a => a.Id)
+                .Skip(activityOffset).Take(activityLimit ?? int.MaxValue))
             .Include(t => t.Labels)
             .FirstOrDefaultAsync(t => t.Id == ticketId);
         if (ticket is null) return null;
         ticket.Activities = ticket.Activities.OrderBy(a => a.CreatedAt).ThenBy(a => a.Id).ToList();
         ticket.Comments = ticket.Comments.OrderBy(c => c.CreatedAt).ThenBy(c => c.Id).ToList();
-        ticket.HasMoreComments = commentLimit.HasValue &&
-            await db.Comments.CountAsync(c => c.TicketId == ticketId) > ticket.Comments.Count;
+        if (pagination is not null)
+        {
+            ticket.CommentsPagination = new TicketHistoryPage(pagination.CommentsPage, pagination.PageSize,
+                await db.Comments.CountAsync(c => c.TicketId == ticketId));
+            ticket.ActivitiesPagination = new TicketHistoryPage(pagination.ActivitiesPage, pagination.PageSize,
+                await db.Set<ActivityEntry>().CountAsync(a => a.TicketId == ticketId));
+            ticket.HasMoreComments = ticket.CommentsPagination.HasMore;
+        }
+        else
+        {
+            ticket.HasMoreComments = commentLimit.HasValue &&
+                await db.Comments.CountAsync(c => c.TicketId == ticketId) > ticket.Comments.Count;
+        }
         ticket.SubTickets = await db.Tickets
             .Where(t => t.ParentId == ticketId)
             .OrderBy(t => t.SortOrder).ThenBy(t => t.CreatedAt)

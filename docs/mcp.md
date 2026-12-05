@@ -1,5 +1,12 @@
 # MCP server
 
+`get_ticket(project, id, commentsPage=1, activitiesPage=1, pageSize=5)` always
+paginates comments and activities. Each collection returns 5 entries by default,
+with a maximum page size of 50. It uses the same ordering, validation and pagination
+metadata as [REST ticket history pagination](rest-api.md#ticket-history-pagination).
+Use each collection's `nextPage` to request older history. Reconnect MCP clients
+after upgrading to refresh the tool's arguments.
+
 `set_ticket_parent` accepts `request.focus: true` to highlight the card in its new
 parent's sub-kanban. `remove_ticket_parent` accepts optional `focus: true` to
 highlight the detached card in the main kanban. Both default to false and request
@@ -56,7 +63,7 @@ The server exposes board, management and observability tools. Reconnect clients 
 |---|---|---|
 | `list_projects` | `GET /api/projects` | Discover project slugs |
 | `list_tickets` | `GET /api/projects/{slug}/tickets` | Optional status, assignee, search, priority, creator and parent filters |
-| `get_ticket` | `GET /api/projects/{slug}/tickets/{id}` | Full ticket incl. comments, activity and acceptance criteria with evidence |
+| `get_ticket` | `GET /api/projects/{slug}/tickets/{id}` | Ticket details with paginated comments/activity and acceptance criteria with evidence |
 | `create_ticket` | `POST /api/projects/{slug}/tickets` | Defaults mirror REST: `Backlog`, `NiceToHave`, author `owner` |
 | `comment_ticket` | `POST .../tickets/{id}/comments` | |
 | `move_ticket` | `PATCH .../tickets/{id}/status` | Status must match a column name |
@@ -68,7 +75,7 @@ Acceptance-criteria tools take `project`, ticket `id` and, for updates/deletions
 
 ## Management and observability tools
 
-The original seven tools keep their names and arguments. New management tools take `project` (a slug), resource IDs, and a typed `request` object for fields. The MCP schema describes nested request properties, enum values and defaults. For example:
+The original seven tools keep their names; `get_ticket` adds optional pagination arguments. New management tools take `project` (a slug), resource IDs, and a typed `request` object for fields. The MCP schema describes nested request properties, enum values and defaults. For example:
 
 ```json
 {"project":"my-project","id":42,"request":{"author":"owner","title":"Clarified scope","priority":"Required","assignedTo":"reviewer","status":"Review","expectedStatus":"InProgress"}}

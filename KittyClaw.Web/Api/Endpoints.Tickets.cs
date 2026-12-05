@@ -30,12 +30,19 @@ public static partial class Endpoints
         .ProducesProblem(StatusCodes.Status404NotFound)
         .ProducesProblem(StatusCodes.Status409Conflict);
 
-        api.MapGet("/projects/{slug}/tickets/{id:int}", async (string slug, int id, TicketService ts) =>
+        api.MapGet("/projects/{slug}/tickets/{id:int}", async (string slug, int id, TicketService ts,
+            int commentsPage = 1, int activitiesPage = 1, int pageSize = TicketHistoryPageRequest.DefaultPageSize) =>
         {
-            var ticket = await ts.GetTicketAsync(slug, id);
-            return ticket is null ? Results.NotFound() : Results.Ok(ticket);
+            try
+            {
+                var ticket = await ts.GetTicketPageAsync(slug, id, new(commentsPage, activitiesPage, pageSize));
+                return ticket is null ? Results.NotFound() : Results.Ok(ticket);
+            }
+            catch (ArgumentOutOfRangeException ex) { return Results.BadRequest(new { error = ex.Message }); }
         }).WithTags("Tickets")
+        .WithSummary("Read a ticket with paginated comments and activities: pageSize defaults to 5 (1-50), commentsPage and activitiesPage to 1 (newest page). Entries within each page are chronological. Pagination metadata includes totals and nextPage. Invalid sizes or pages return 400.")
         .Produces<Ticket>()
+        .ProducesProblem(StatusCodes.Status400BadRequest)
         .ProducesProblem(StatusCodes.Status404NotFound);
 
         api.MapPost("/projects/{slug}/tickets/{id:int}/transfer", HandleTransferTicket).WithTags("Tickets")
