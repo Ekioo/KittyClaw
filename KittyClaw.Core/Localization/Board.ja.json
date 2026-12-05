@@ -81,6 +81,8 @@
   "ChatPickTarget": "誰と話したいですか？",
   "ChatLoadingTargets": "利用可能な会話を読み込み中…",
   "ChatLoadingConversation": "前の会話の読み込み中…",
+  "ChatLoadOlderMessages": "以前のメッセージを読み込む",
+  "ChatOlderMessagesLoadFailed": "以前のメッセージを読み込めませんでした。もう一度お試しください。",
   "ChatTalkToClaude": "直接チャット",
   "ChatMember": "プロジェクトメンバー",
   "ChatSessionReset": "セッションが再開されました（前回のものは期限切れ）",

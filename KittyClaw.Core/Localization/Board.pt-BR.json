@@ -81,6 +81,8 @@
   "ChatPickTarget": "Com quem você deseja conversar?",
   "ChatLoadingTargets": "Carregando conversas disponíveis…",
   "ChatLoadingConversation": "Carregando a última conversa…",
+  "ChatLoadOlderMessages": "Carregar mensagens anteriores",
+  "ChatOlderMessagesLoadFailed": "Não foi possível carregar as mensagens anteriores. Tente novamente.",
   "ChatTalkToClaude": "Chat direto",
   "ChatMember": "Membro do projeto",
   "ChatSessionReset": "Sessão reiniciada (a anterior expirou)",

@@ -162,6 +162,7 @@ builder.Services.AddSingleton<ColumnExecutionService>();
 builder.Services.AddSingleton<ColumnMemoryCapitalizationService>();
 builder.Services.AddSingleton<MemberService>();
 builder.Services.AddSingleton<ChatService>();
+builder.Services.AddSingleton<KittyClaw.Web.Services.ChatConversationLookup>();
 builder.Services.AddSingleton<ApprovalRegistryService>();
 builder.Services.AddSingleton<ApprovalWorkflowService>();
 builder.Services.AddSingleton<RuntimeBoundaryEnforcementService>();

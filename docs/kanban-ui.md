@@ -30,6 +30,7 @@ Blazor Server frontend for managing the board: visualize columns and tickets, ed
 ## Features
 - The project board subscribes directly to `TicketService.TicketStatusChanged` and `TicketCreated`, so internal workflow and scheduled moves refresh the visible cards without relying on REST/MCP notifications or a page reload. Subscriptions are removed when the board is disposed.
 - Ticket details display the latest 30 timeline entries across comments, activities and JEV history. The load-more button expands the combined timeline by 30; refreshes preserve the expanded window. SQLite comment and activity queries are bounded to the visible window plus one entry. Other service callers retain complete history by default.
+- The instruction drawer accepts drafts while loading the latest 30 stored entries and restoring the session. Sending becomes available after session restoration. Chat and ticket intake share the provider catalogue initialized in the background after HTTP startup. The button above the transcript loads earlier entries in batches of 30.
 - Instruction chat, ticket run logs, and tile-creation chat share `ConversationDrawer`,
   `ConversationView`, `ConversationMessage`, `ConversationComposer`,
   `ConversationActivity`, and `ConversationTimestamp`. The view owns the common

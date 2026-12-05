@@ -13,21 +13,10 @@ public static partial class Endpoints
     private static void MapChat(RouteGroupBuilder api)
     {
         // Owner chat (ad-hoc Claude session)
-        api.MapGet("/projects/{slug}/chat/targets", async (string slug, ProjectService ps, MemberService ms, ChatService cs) =>
+        api.MapGet("/projects/{slug}/chat/targets", async (string slug, ChatConversationLookup conversations) =>
         {
-            var project = await ps.GetProjectAsync(slug);
-            if (project is null) return Results.NotFound();
-
-            var targets = new List<ChatTargetDto>
-            {
-                new("owner-chat", "KittyClaw", "claude"),
-            };
-            var members = await ms.ListMembersAsync(slug);
-            foreach (var m in members)
-                targets.Add(new ChatTargetDto(m.Slug, m.Name, "member"));
-
-            var lastTarget = await cs.LastTargetAsync(slug);
-            return Results.Ok(new ChatTargetsResponse(lastTarget, targets));
+            var targets = await conversations.GetTargetsAsync(slug);
+            return targets is null ? Results.NotFound() : Results.Ok(targets);
         }).WithTags("Chat");
 
         api.MapGet("/projects/{slug}/chat/messages", async (string slug, string target, ChatService cs,
@@ -47,31 +36,14 @@ public static partial class Endpoints
         .AddEndpointFilter<PaginationValidationFilter>()
         .Produces<ChatMessagesPageDto>().Produces(StatusCodes.Status400BadRequest);
 
-        // Returns the runId of an in-flight chat run for (slug, target), or null.
-        // Used by the drawer to reattach the SSE stream when reopened mid-run, so that
-        // assistant turns emitted while the drawer was closed (and any subsequent ones)
-        // surface in the UI.
-        api.MapGet("/projects/{slug}/chat/active", (string slug, string target, AgentRunRegistry reg) =>
-        {
-            var group = $"chat:{slug}:{target}";
-            var active = reg.ActiveForProject(slug)
-                .FirstOrDefault(r => r.ConcurrencyGroup == group);
-            var interrupted = active is null
-                && reg.LastInterruptedForChatTarget(slug, target) is not null;
-            return Results.Ok(new { runId = active?.RunId, interrupted });
-        }).WithTags("Chat");
+        // Reports whether a chat can reattach to an active run or recover an interrupted run.
+        api.MapGet("/projects/{slug}/chat/active", (string slug, string target, ChatConversationLookup conversations) =>
+            Results.Ok(conversations.GetActive(slug, target))).WithTags("Chat");
 
-        api.MapGet("/projects/{slug}/chat/model", async (
-            string slug, string target, ProjectService ps, ChatService cs,
-            SessionRegistry sessions, AgentRunRegistry runs) =>
+        api.MapGet("/projects/{slug}/chat/model", async (string slug, string target, ChatConversationLookup conversations) =>
         {
-            var project = await ps.GetProjectAsync(slug);
-            if (project is null) return Results.NotFound();
-            var workspacePath = ps.ResolveWorkspacePath(project);
-            var model = sessions.GetLastChatModel(workspacePath, target);
-            if (model is null && await cs.AnyAsync(slug, target))
-                model = runs.LastCompletedForChatTarget(slug, target)?.Model;
-            return Results.Ok(new { model, effort = ModelEffort.Effective(model ?? ClaudeModelCatalog.DefaultModel, sessions.GetLastChatEffort(workspacePath, target)) });
+            var model = await conversations.GetModelAsync(slug, target);
+            return model is null ? Results.NotFound() : Results.Ok(model);
         }).WithTags("Chat");
 
         api.MapDelete("/projects/{slug}/chat/session", async (string slug, string target, ProjectService ps, ChatService cs, SessionRegistry sessions) =>

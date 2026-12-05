@@ -201,6 +201,13 @@ public sealed class SessionRegistry
     public string? GetLastChatEffort(string workspacePath, string target) =>
         (Load(workspacePath)["_chatEfforts"] as JsonObject)?[target]?.GetValue<string>();
 
+    public (string? Model, string? Effort) GetLastChatOptions(string workspacePath, string target)
+    {
+        var state = Load(workspacePath);
+        return ((state["_chatModels"] as JsonObject)?[target]?.GetValue<string>(),
+            (state["_chatEfforts"] as JsonObject)?[target]?.GetValue<string>());
+    }
+
     public void SetLastChatEffort(string workspacePath, string target, string? effort) =>
         Update(workspacePath, state =>
         {

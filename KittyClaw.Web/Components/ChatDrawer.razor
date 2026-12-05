@@ -1,7 +1,10 @@
 ﻿@inject IHttpClientFactory HttpFactory
 @using KittyClaw.Core.Automation
+@using KittyClaw.Web.Api
 @using KittyClaw.Web.Services
 @using Markdig
+@inject ChatService ChatHistory
+@inject ChatConversationLookup Conversations
 @inject AgentRunsState RunsState
 @inject ConversationModelCatalog ModelCatalog
 @inject NavigationManager Nav
@@ -16,13 +19,13 @@
     <HeaderLeading>
         @if (_view == View.Conversation && TicketId is null)
         {
-            <button class="chat-back-btn" @onclick="BackToSelection" title="@L["Back"]" aria-label="@L["Back"]">‹</button>
+            <button class="chat-back-btn" @onclick="BackToSelection" disabled="@(_historyLoading || _olderHistoryLoading)" title="@L["Back"]" aria-label="@L["Back"]">‹</button>
         }
     </HeaderLeading>
     <HeaderActions>
         @if (_view == View.Conversation)
         {
-            <button class="chat-newsession-btn" @onclick="StartNewSession" disabled="@_historyLoading" title="@L["NewSession"]" aria-label="@L["NewSession"]">＋</button>
+            <button class="chat-newsession-btn" @onclick="StartNewSession" disabled="@(_historyLoading || _olderHistoryLoading)" title="@L["NewSession"]" aria-label="@L["NewSession"]">＋</button>
             @if (_loading && !string.IsNullOrEmpty(_activeStreamId))
             {
                 <button class="agent-stop-btn" @onclick="StopActiveRun">⏹ @L["Stop"]</button>
@@ -66,6 +69,17 @@
                 <div class="chat-history-loading" role="status">
                     <span class="chat-loading-spinner" aria-hidden="true"></span>
                     <span>@L["ChatLoadingConversation"]</span>
+                </div>
+            }
+            @if (_olderMessagesBeforeId is not null)
+            {
+                <div class="chat-history-controls">
+                    <button type="button" class="add-comment-btn-sm" @onclick="LoadOlderMessagesAsync"
+                            disabled="@_olderHistoryLoading">@L["ChatLoadOlderMessages"]</button>
+                    @if (_olderHistoryFailed)
+                    {
+                        <span role="alert">@L["ChatOlderMessagesLoadFailed"]</span>
+                    }
                 </div>
             }
             @foreach (var group in MessageGroups())
@@ -207,8 +221,7 @@
                 <Editor>
                 <textarea @ref="_inputRef"
                           @bind="_inputText" @bind:event="oninput"
-                          disabled="@_historyLoading"
-                          placeholder="@(_historyLoading ? L["ChatLoadingConversation"] : _loading ? L["ChatInjectPlaceholder"] : L["ChatPlaceholder"])"></textarea>
+                          placeholder="@(_loading ? L["ChatInjectPlaceholder"] : L["ChatPlaceholder"])"></textarea>
 
                 </Editor>
                 <Tray>
@@ -270,10 +283,17 @@
     private enum View { Selection, Conversation }
     private View _view = View.Selection;
 
-    private readonly List<ChatTarget> _targets = [];
-    private ChatTarget? _activeTarget;
+    private readonly List<ChatTargetDto> _targets = [];
+    private ChatTargetDto? _activeTarget;
+    private bool _focusComposer;
     private bool _ready = false;
     private bool _historyLoading;
+    private const int HistoryPageSize = 30;
+    private int? _olderMessagesBeforeId;
+    private bool _olderHistoryLoading;
+    private bool _olderHistoryFailed;
+    private bool _followLatestMessages = true;
+    private bool _disposed;
 
     private readonly List<ChatMessage> _messages = [];
     private string _inputText = "";
@@ -288,6 +308,7 @@
     private bool _hitMaxTurns = false;
 
     private string _selectedModel = DefaultModel;
+    private string _preferredModel = DefaultModel;
     private string _selectedEffort = ModelEffort.Initial(DefaultModel);
     private string? _sessionModel; // model used by the current session (for detecting changes)
     private string? _streamingText;
@@ -360,7 +381,6 @@
         public bool IsAnswered { get; set; }
         public string InputText { get; set; } = "";
     }
-    private sealed record ChatTarget(string Slug, string Name, string Kind);
 
     private static bool IsActivity(ChatMessage message) => message.Role is "tool_use" or "stderr" or "system" or "result" or "rate_limit_event" or "raw";
     private IEnumerable<IReadOnlyList<ChatMessage>> MessageGroups()
@@ -386,8 +406,7 @@
     protected override async Task OnInitializedAsync()
     {
         _inputText = InitialMessage ?? "";
-        // Force an initial render before any disk/network work. This matters after a reboot,
-        // when model discovery and SQLite warm-up can take several seconds.
+        // Render the drawer before reading its initial state.
         await Task.Yield();
         var modelCatalogTask = LoadModelCatalogAsync();
         // Ticket-scoped or pre-targeted chat: skip the picker entirely.
@@ -395,24 +414,23 @@
         {
             var slug = TicketId is int id ? $"{InitialAgent}#ticket-{id}" : InitialAgent!;
             var name = string.IsNullOrWhiteSpace(InitialAgentName) ? InitialAgent! : InitialAgentName!;
-            var target = new ChatTarget(slug, name, "member");
+            var target = new ChatTargetDto(slug, name, "member");
             await EnterConversationAsync(target);
             _ready = true;
-            if (AutoSendInitialMessage && !string.IsNullOrWhiteSpace(_inputText))
+            if (AutoSendInitialMessage && !_disposed && _inputText == InitialMessage &&
+                !string.IsNullOrWhiteSpace(_inputText))
                 await Send();
             await modelCatalogTask;
             return;
         }
 
-        using var http = HttpFactory.CreateClient("KittyClawLocal");
         try
         {
-            var resp = await http.GetFromJsonAsync<TargetsResponse>($"/api/projects/{ProjectSlug}/chat/targets");
+            var resp = await Task.Run(() => Conversations.GetTargetsAsync(ProjectSlug));
+            if (_disposed) return;
             if (resp is not null)
             {
-                _targets.Clear();
-                foreach (var t in resp.Targets)
-                    _targets.Add(new ChatTarget(t.Slug, t.Name, t.Kind));
+                _targets.AddRange(resp.Targets);
 
                 if (!string.IsNullOrEmpty(resp.LastTarget))
                 {
@@ -426,6 +444,7 @@
         }
         catch (Exception ex) { Logger.LogDebug(ex, "Chat targets could not be loaded for project {ProjectSlug}; keeping target selection visible", ProjectSlug); }
         finally { _ready = true; }
+        if (!_disposed) StateHasChanged();
         await modelCatalogTask;
     }
 
@@ -435,6 +454,7 @@
 
     private async Task PersistSelectedModelAsync()
     {
+        _preferredModel = _selectedModel;
         _selectedEffort = ModelEffort.Initial(_selectedModel);
         try
         {
@@ -445,13 +465,16 @@
 
     private async Task RestoreRememberedModelAsync()
     {
+        var previousPreference = _preferredModel;
         try
         {
             var storedModel = await JS.InvokeAsync<string?>("localStorage.getItem", SelectedModelStorageKey);
-            if (IsAvailableModel(storedModel))
+            if (_disposed || _preferredModel != previousPreference) return;
+            _preferredModel = IsAvailableModel(storedModel) ? storedModel! : ModelGroups.ResolveDefault(Groups, _preferredModel);
+            if (_sessionModel is null && !_loading && _selectedModel != _preferredModel)
             {
-                _selectedModel = storedModel!;
-                _selectedEffort = ModelEffort.Effective(_selectedModel, _selectedEffort);
+                _selectedModel = _preferredModel;
+                _selectedEffort = ModelEffort.Initial(_selectedModel);
             }
         }
         catch (Exception ex) { Logger.LogDebug(ex, "Selected chat model could not be restored for project {ProjectSlug}; keeping the current model", ProjectSlug); }
@@ -462,104 +485,134 @@
         if (string.IsNullOrWhiteSpace(ProjectSlug)) return;
         try { Groups = await ModelCatalog.LoadAsync(ProjectSlug); }
         catch (Exception ex) { Logger.LogDebug(ex, "Chat model catalog could not be loaded for project {ProjectSlug}", ProjectSlug); }
-        if (_sessionModel is null)
-        {
-            _selectedModel = ModelGroups.ResolveDefault(Groups, _selectedModel);
-            _selectedEffort = ModelEffort.Effective(_selectedModel, _selectedEffort);
-            await RestoreRememberedModelAsync();
-        }
+        if (_disposed) return;
+        await RestoreRememberedModelAsync();
+        if (!_disposed) StateHasChanged();
     }
 
-    private async Task EnterConversationAsync(ChatTarget target)
+    private async Task EnterConversationAsync(ChatTargetDto target)
     {
         _activeTarget = target;
+        _sessionModel = null;
+        _selectedModel = _preferredModel;
+        _focusComposer = true;
+        _followLatestMessages = true;
+        _olderMessagesBeforeId = null;
+        _olderHistoryFailed = false;
         _selectedEffort = ModelEffort.Initial(_selectedModel);
-        _lastRun = RunsState.AllForProject(ProjectSlug).Where(run => run.ChatTarget == target.Slug)
-            .OrderByDescending(run => run.StartedAt).FirstOrDefault();
         _messages.Clear();
         _view = View.Conversation;
         _historyLoading = true;
         StateHasChanged();
-        string? latestMessageAt = null;
         try
         {
-            using var http = HttpFactory.CreateClient("KittyClawLocal");
-            var escapedTarget = Uri.EscapeDataString(target.Slug);
-            var modelTask = http.GetFromJsonAsync<ChatModelResponse>(
-                $"/api/projects/{ProjectSlug}/chat/model?target={escapedTarget}");
-            var messagesTask = http.GetFromJsonAsync<List<ServerChatMessage>>(
-                $"/api/projects/{ProjectSlug}/chat/messages?target={escapedTarget}");
+            ChatMessagePage? page = null;
+            try { page = await Task.Run(() => ChatHistory.ListPageAsync(ProjectSlug, target.Slug, HistoryPageSize)); }
+            catch (Exception ex) { Logger.LogDebug(ex, "Chat history could not be loaded for project {ProjectSlug} target {TargetSlug}", ProjectSlug, target.Slug); }
+            if (_disposed || !ReferenceEquals(_activeTarget, target)) return;
+            if (page is not null)
+            {
+                _messages.AddRange(ReadStoredMessages(page.Messages));
+                _olderMessagesBeforeId = page.NextBeforeId;
+                StateHasChanged();
+            }
 
             ChatModelResponse? modelResponse = null;
-            List<ServerChatMessage>? msgs = null;
-            try { modelResponse = await modelTask; }
+            try
+            {
+                modelResponse = await Task.Run(() =>
+                    Conversations.GetModelAsync(ProjectSlug, target.Slug, page is null ? null : page.Messages.Count > 0));
+            }
             catch (Exception ex) { Logger.LogDebug(ex, "Chat model metadata could not be loaded for project {ProjectSlug} target {TargetSlug}", ProjectSlug, target.Slug); }
-            try { msgs = await messagesTask; }
-            catch (Exception ex) { Logger.LogDebug(ex, "Chat history could not be loaded for project {ProjectSlug} target {TargetSlug}", ProjectSlug, target.Slug); }
+            if (_disposed || !ReferenceEquals(_activeTarget, target)) return;
             if (!string.IsNullOrWhiteSpace(modelResponse?.Model))
             {
                 _sessionModel = modelResponse.Model;
                 _selectedModel = modelResponse.Model;
                 _selectedEffort = ModelEffort.Effective(_selectedModel, modelResponse.Effort);
             }
-            if (msgs is not null)
-            {
-                foreach (var m in msgs)
-                {
-                    var messageCount = _messages.Count;
-                    if (m.Role == "tool_use")
-                    {
-                        var preview = GetToolPreview(m.ToolName ?? m.Text, m.Detail);
-                        _messages.Add(new ToolCallMessage(m.ToolName ?? m.Text, preview, m.Detail ?? "{}"));
-                    }
-                    else if (m.Role == "ask_user_question")
-                    {
-                        var (prompt, options) = ParseAskUserQuestionDetail(m.Detail);
-                        _messages.Add(new AskUserQuestionMessage(prompt, options) { IsAnswered = true });
-                    }
-                    else
-                    {
-                        // Stderr is retained in the run log, but it is often routine CLI diagnostics
-                        // and must not look like a failure in the user conversation.
-                        if (m.Role == "stderr") _messages.Add(new ChatMessage(m.Role, m.Text));
-                        else
-                        if (m.Role == "error") AddErrorMessage(m.Text);
-                        else _messages.Add(new ChatMessage(m.Role, m.Text, m.Images?
-                            .Select(i => new MessageImage(i.DataUrl, i.Mime, i.Name, i.SizeBytes)).ToList()));
-                    }
-                    if (_messages.Count > messageCount)
-                        _messages[^1] = _messages[^1] with { At = ParseTime(m.CreatedAt) };
-                    latestMessageAt = m.CreatedAt;
-                }
-            }
+            _lastRun = RunsState.AllForProject(ProjectSlug).Where(run => run.ChatTarget == target.Slug)
+                .MaxBy(run => run.StartedAt);
+
+            // Replay only the buffered events newer than the latest stored message.
+            await TryReattachActiveRunAsync(target, page?.Messages.LastOrDefault()?.CreatedAt);
         }
         catch (Exception ex) { Logger.LogDebug(ex, "Chat conversation initialization failed for project {ProjectSlug} target {TargetSlug}; showing an empty conversation", ProjectSlug, target.Slug); }
-        finally { _historyLoading = false; }
-        StateHasChanged();
-
-        // If a chat run is still in flight server-side (drawer was closed mid-stream
-        // and the backend kept emitting events), reattach the SSE stream so the
-        // remaining and future events surface in the UI. The `since` cursor avoids
-        // replaying buffered events already persisted before this reopen.
-        await TryReattachActiveRunAsync(target, latestMessageAt);
+        finally
+        {
+            if (ReferenceEquals(_activeTarget, target)) _historyLoading = false;
+        }
+        if (!_disposed) StateHasChanged();
     }
 
-    private async Task TryReattachActiveRunAsync(ChatTarget target, string? sinceIso)
+    private async Task LoadOlderMessagesAsync()
+    {
+        if (_activeTarget is not { } target || _olderMessagesBeforeId is not int beforeId || _olderHistoryLoading)
+            return;
+
+        _olderHistoryLoading = true;
+        _olderHistoryFailed = false;
+        _followLatestMessages = false;
+        try
+        {
+            var page = await ChatHistory.ListPageAsync(ProjectSlug, target.Slug, HistoryPageSize, beforeId);
+            if (_disposed || !ReferenceEquals(_activeTarget, target) || _olderMessagesBeforeId != beforeId) return;
+            _messages.InsertRange(0, ReadStoredMessages(page.Messages));
+            _olderMessagesBeforeId = page.NextBeforeId;
+        }
+        catch (Exception ex)
+        {
+            if (!_disposed && ReferenceEquals(_activeTarget, target) && _olderMessagesBeforeId == beforeId)
+                _olderHistoryFailed = true;
+            Logger.LogDebug(ex, "Older chat messages could not be loaded for project {ProjectSlug} target {TargetSlug}", ProjectSlug, target.Slug);
+        }
+        finally { _olderHistoryLoading = false; }
+    }
+
+    private List<ChatMessage> ReadStoredMessages(IReadOnlyList<ChatMessageRow> rows)
+    {
+        var messages = new List<ChatMessage>(rows.Count);
+        foreach (var row in rows)
+        {
+            var at = ParseTime(row.CreatedAt);
+            switch (row.Role)
+            {
+                case "tool_use":
+                    var tool = row.ToolName ?? row.Text;
+                    messages.Add(new ToolCallMessage(tool, GetToolPreview(tool, row.Detail), row.Detail ?? "{}") { At = at });
+                    break;
+                case "ask_user_question":
+                    var (prompt, options) = ParseAskUserQuestionDetail(row.Detail);
+                    messages.Add(new AskUserQuestionMessage(prompt, options) { IsAnswered = true, At = at });
+                    break;
+                case "error":
+                    AppendDiagnosticMessage(messages, row.Role, row.Text, at);
+                    break;
+                default:
+                    var images = ChatService.DeserializeImages(row.ImagesJson)
+                        .Select(i => new MessageImage(i.DataUrl, i.Mime, i.Name, i.SizeBytes)).ToArray();
+                    messages.Add(new ChatMessage(row.Role, row.Text, images) { At = at });
+                    break;
+            }
+        }
+        return messages;
+    }
+
+    private async Task TryReattachActiveRunAsync(ChatTargetDto target, string? sinceIso)
     {
         try
         {
-            using var http = HttpFactory.CreateClient("KittyClawLocal");
-            var resp = await http.GetFromJsonAsync<ActiveResponse>(
-                $"/api/projects/{ProjectSlug}/chat/active?target={Uri.EscapeDataString(target.Slug)}");
-            var runId = resp?.RunId;
-            if (runId is null && resp?.Interrupted == true)
+            var active = Conversations.GetActive(ProjectSlug, target.Slug);
+            var runId = active.RunId;
+            if (active.Interrupted)
             {
+                using var http = HttpFactory.CreateClient("KittyClawLocal");
                 var recovery = await http.PostAsJsonAsync($"/api/projects/{ProjectSlug}/chat/start",
                     new { message = "", target = target.Slug, ticketId = TicketId, resumeInterrupted = true });
                 if (!recovery.IsSuccessStatusCode) return;
                 runId = (await recovery.Content.ReadFromJsonAsync<ChatStartResponse>())?.RunId;
             }
-            if (runId is null) return;
+            if (runId is null || _disposed || !ReferenceEquals(_activeTarget, target)) return;
 
             _activeRun = RunsState.Get(runId);
             _lastRun = _activeRun;
@@ -576,7 +629,7 @@
         catch (Exception ex) { Logger.LogDebug(ex, "Active chat run could not be reattached for project {ProjectSlug} target {TargetSlug}", ProjectSlug, target.Slug); }
     }
 
-    private async Task SelectTarget(ChatTarget t)
+    private async Task SelectTarget(ChatTargetDto t)
     {
         // When the drawer is ticket-scoped but no agent was preselected, re-key the
         // chosen target into the per-ticket composite slug so this conversation
@@ -603,6 +656,9 @@
     private async Task StartNewSession()
     {
         if (_activeTarget is null) return;
+        _olderMessagesBeforeId = null;
+        _olderHistoryFailed = false;
+        _followLatestMessages = true;
         await StopStream();
         _streamingText = null;
         try
@@ -630,28 +686,24 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (firstRender)
-        {
-            if (_sessionModel is null)
-            {
-                await RestoreRememberedModelAsync();
-                StateHasChanged();
-            }
-            try { await _inputRef.FocusAsync(); }
-            catch (Exception ex) { Logger.LogDebug(ex, "Chat input focus failed for project {ProjectSlug}", ProjectSlug); }
-        }
         if (_view == View.Conversation)
         {
             _dotnetRef ??= DotNetObjectReference.Create(this);
             try { await JS.InvokeVoidAsync("chatDrawerInstallEnterGuard", _inputRef, _dotnetRef); }
             catch (Exception ex) { Logger.LogDebug(ex, "Chat enter guard installation failed for project {ProjectSlug}", ProjectSlug); }
-            _dotnetRef ??= DotNetObjectReference.Create(this);
             try { await JS.InvokeVoidAsync("chatDrawerInstallPasteHandler", _inputRef, _dotnetRef); }
             catch (Exception ex) { Logger.LogDebug(ex, "Chat paste handler installation failed for project {ProjectSlug}", ProjectSlug); }
+            if (_focusComposer)
+            {
+                _focusComposer = false;
+                try { await _inputRef.FocusAsync(); }
+                catch (Exception ex) { Logger.LogDebug(ex, "Chat input focus failed for project {ProjectSlug}", ProjectSlug); }
+            }
         }
         try
         {
-            await JS.InvokeVoidAsync("chatDrawerScrollToBottom", _messagesView?.Element);
+            if (_followLatestMessages)
+                await JS.InvokeVoidAsync("chatDrawerScrollToBottom", _messagesView?.Element);
         }
         catch (Exception ex) { Logger.LogDebug(ex, "Chat scroll update failed for project {ProjectSlug}", ProjectSlug); }
     }
@@ -672,6 +724,7 @@
         var draft = _inputText;
         var text = _inputText.Trim();
         if ((string.IsNullOrEmpty(text) && _pendingImages.Count == 0) || string.IsNullOrEmpty(_activeStreamId)) return;
+        _followLatestMessages = true;
         var sentImages = _pendingImages
             .Select(p => new MessageImage(p.DataUrl, p.Mime, p.Name, p.SizeBytes)).ToList();
         var imagesPayload = sentImages
@@ -740,8 +793,9 @@
     {
         var draft = _inputText;
         var text = _inputText.Trim();
-        if ((string.IsNullOrEmpty(text) && _pendingImages.Count == 0) || _loading || _activeTarget is null) return;
+        if ((string.IsNullOrEmpty(text) && _pendingImages.Count == 0) || _historyLoading || _loading || _activeTarget is null) return;
 
+        _followLatestMessages = true;
         _hitMaxTurns = false;
         _streamingText = null;
         var sentImages = _pendingImages
@@ -772,6 +826,7 @@
             var body = await resp.Content.ReadFromJsonAsync<ChatStartResponse>();
             if (body is null) { if (_inputText.Length == 0) _inputText = draft; _loading = false; StateHasChanged(); return; }
 
+            if (forceNew) _olderMessagesBeforeId = null;
             _messages.Add(new ChatMessage("user", text, sentImages));
             _pendingImages.Clear();
             _pasteError = null;
@@ -881,15 +936,18 @@
         AddDiagnosticMessage("error", text);
     }
 
-    private void AddDiagnosticMessage(string role, string text)
+    private void AddDiagnosticMessage(string role, string text) =>
+        AppendDiagnosticMessage(_messages, role, text, DateTime.UtcNow);
+
+    private void AppendDiagnosticMessage(List<ChatMessage> messages, string role, string text, DateTime? at)
     {
         var clean = RunDrawerEventPresentation.Sanitize(text);
         if (string.IsNullOrWhiteSpace(clean)) return;
         var summary = GetDiagnosticSummary(role, clean);
-        if (_messages.Count > 0 && _messages[^1] is DiagnosticMessage previous && previous.Role == role)
-            _messages[^1] = new DiagnosticMessage(role, previous.Summary, previous.Text + "\n" + clean) { At = previous.At };
+        if (messages.Count > 0 && messages[^1] is DiagnosticMessage previous && previous.Role == role)
+            messages[^1] = new DiagnosticMessage(role, previous.Summary, previous.Text + "\n" + clean) { At = previous.At };
         else
-            _messages.Add(new DiagnosticMessage(role, summary, clean));
+            messages.Add(new DiagnosticMessage(role, summary, clean) { At = at });
     }
 
     private string GetDiagnosticSummary(string role, string text)
@@ -1033,6 +1091,7 @@
 
     public async ValueTask DisposeAsync()
     {
+        _disposed = true;
         _pasteWatchdog?.Cancel();
         _pasteWatchdog?.Dispose();
         _pasteWatchdog = null;
@@ -1049,11 +1108,4 @@
         KittyClaw.Web.Markdown.ChatMarkdownRenderer.Render(text);
 
     private sealed record ChatStartResponse(string RunId);
-    private sealed record ActiveResponse(string? RunId, bool Interrupted);
-    private sealed record ChatModelResponse(string? Model, string? Effort);
-    private sealed record TargetsResponse(string? LastTarget, List<ServerChatTarget> Targets);
-    private sealed record ServerChatTarget(string Slug, string Name, string Kind);
-    private sealed record ServerChatImage(string DataUrl, string Mime, string Name, long SizeBytes);
-    private sealed record ServerChatMessage(string Role, string Text, string? ToolName, string? Detail,
-        string CreatedAt, IReadOnlyList<ServerChatImage>? Images = null);
 }
