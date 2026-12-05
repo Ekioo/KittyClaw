@@ -4,7 +4,7 @@ All notable changes to KittyClaw.
 
 ## [Unreleased]
 
-## [v0.34] — 2026-12-05
+## [v0.34] — 2026-12-06
 
 Add ticket images and make agent conversations load faster.
 

@@ -95,7 +95,15 @@ public sealed class ProjectCreationJourneyTests
             await Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/board/creation-journey$"));
             await page.ReloadAsync();
             await page.Locator(".pipeline-tab").Filter(new() { HasText = "First success" }).ClickAsync();
-            await Expect(page.Locator(".ticket-card").Filter(new() { HasText = title }).First).ToBeVisibleAsync(new() { Timeout = 30_000 });
+            try
+            {
+                await Expect(page.Locator(".ticket-card").Filter(new() { HasText = title }).First).ToBeVisibleAsync(new() { Timeout = 30_000 });
+            }
+            catch (Exception ex)
+            {
+                var storedTickets = await http.GetStringAsync("/api/projects/creation-journey/tickets");
+                throw new InvalidOperationException($"First ticket did not appear on its pipeline. Stored tickets: {storedTickets}\n{instance.DiagnosticOutput}", ex);
+            }
             var tickets = await http.GetFromJsonAsync<PageResult<JsonElement>>("/api/projects/creation-journey/tickets");
             var ticket = Assert.Single(tickets!.Items);
             Assert.Equal(title, ticket.GetProperty("title").GetString());
