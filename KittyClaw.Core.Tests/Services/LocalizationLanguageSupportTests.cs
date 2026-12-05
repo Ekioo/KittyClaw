@@ -36,6 +36,31 @@ public class LocalizationLanguageSupportTests
         }
     }
 
+    [Fact]
+    public void MigrationWizard_UsesLocalizedStrings_InAllSupportedLanguages()
+    {
+        var folder = Path.Combine(RepoRoot(), "KittyClaw.Core", "Localization");
+        var english = Read(Path.Combine(folder, "Workflows.en.json"));
+
+        foreach (var language in SupportedLanguages.Skip(1))
+        {
+            var translated = Read(Path.Combine(folder, $"Workflows.{language}.json"));
+            foreach (var (key, value) in english.Where(entry => entry.Key.StartsWith("Migration", StringComparison.Ordinal)))
+            {
+                Assert.True(translated.TryGetValue(key, out var actual) && !string.IsNullOrWhiteSpace(actual),
+                    $"Missing or empty translation: Workflows.{language}.json / {key}");
+
+                // The product term is intentionally shared in these locales.
+                if (key == "MigrationWizardPipelines" && value == "Pipelines" && actual == "Pipelines"
+                    && language is ("de" or "es" or "fr" or "pt-BR"))
+                    continue;
+
+                Assert.False(string.Equals(value.Trim(), actual?.Trim(), StringComparison.OrdinalIgnoreCase),
+                    $"Untranslated migration string: Workflows.{language}.json / {key}");
+            }
+        }
+    }
+
     [Theory]
     [InlineData("es", "Idioma")]
     [InlineData("de", "Sprache")]

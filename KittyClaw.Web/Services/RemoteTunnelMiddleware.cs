@@ -72,7 +72,7 @@ public sealed class RemoteTunnelMiddleware(RequestDelegate next, RemoteTunnelOpt
         var browserApi = HttpMethods.IsGet(context.Request.Method) &&
             (context.Request.Path == "/api/engine/health" || Regex.IsMatch(context.Request.Path.Value ?? "",
                 @"^/api/projects/[a-zA-Z0-9_-]+/runs/[a-zA-Z0-9_-]+/stream$") || Regex.IsMatch(context.Request.Path.Value ?? "",
-                @"^/api/projects/[a-zA-Z0-9_-]+/tickets/[0-9]+/attachments/[a-f0-9]{32}$"));
+                @"^/api/projects/[a-zA-Z0-9_-]+/tickets/[0-9]+/attachments/[a-f0-9]{32}(/preview)?$"));
         if (HttpMethods.IsPost(context.Request.Method) && context.Request.Path == "/api/images")
             browserApi = context.Request.Headers.Origin == $"https://{current.Hostname}";
         if (context.Request.Path.StartsWithSegments("/api") && !browserApi

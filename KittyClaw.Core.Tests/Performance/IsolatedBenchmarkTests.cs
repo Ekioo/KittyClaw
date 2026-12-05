@@ -47,6 +47,7 @@ public sealed class IsolatedBenchmarkTests
                 Assert.Equal(size * 5, await db.Comments.CountAsync());
                 Assert.Equal(size * 3, await db.ActivityEntries.CountAsync());
                 Assert.Equal(12, await db.Labels.CountAsync());
+                await isolated.Workloads.Single(w => w.Name == $"api.complex-board/{size}").Operation();
             }
         }
         Assert.False(Directory.Exists(directory));

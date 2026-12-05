@@ -4,6 +4,12 @@ public class Ticket
 {
     [System.ComponentModel.DataAnnotations.Schema.NotMapped]
     public bool HasMoreComments { get; set; }
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public TicketHistoryPage? CommentsPagination { get; set; }
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public TicketHistoryPage? ActivitiesPagination { get; set; }
     public int Id { get; set; }
     /// <summary>Stable workflow identity. Legacy projects are migrated to their default pipeline.</summary>
     public int PipelineId { get; set; }

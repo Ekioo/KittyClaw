@@ -13,59 +13,37 @@ public static partial class Endpoints
     private static void MapChat(RouteGroupBuilder api)
     {
         // Owner chat (ad-hoc Claude session)
-        api.MapGet("/projects/{slug}/chat/targets", async (string slug, ProjectService ps, MemberService ms, ChatService cs) =>
+        api.MapGet("/projects/{slug}/chat/targets", async (string slug, ChatConversationLookup conversations) =>
         {
-            var project = await ps.GetProjectAsync(slug);
-            if (project is null) return Results.NotFound();
-
-            var targets = new List<ChatTargetDto>
-            {
-                new("owner-chat", "KittyClaw", "claude"),
-            };
-            var members = await ms.ListMembersAsync(slug);
-            foreach (var m in members)
-                targets.Add(new ChatTargetDto(m.Slug, m.Name, "member"));
-
-            var lastTarget = await cs.LastTargetAsync(slug);
-            return Results.Ok(new ChatTargetsResponse(lastTarget, targets));
+            var targets = await conversations.GetTargetsAsync(slug);
+            return targets is null ? Results.NotFound() : Results.Ok(targets);
         }).WithTags("Chat");
 
-        api.MapGet("/projects/{slug}/chat/messages", async (string slug, string target, ChatService cs) =>
+        api.MapGet("/projects/{slug}/chat/messages", async (string slug, string target, ChatService cs,
+            int pageSize = 5, int? beforeId = null) =>
         {
-            var rows = await cs.ListAsync(slug, target);
-            var dtos = rows.Select(r => new ChatMessageDto(
+            new PageRequest(1, pageSize).Validate();
+            if (beforeId is <= 0) throw new ArgumentOutOfRangeException(nameof(beforeId), "beforeId must be positive.");
+            var rows = await cs.ListPageAsync(slug, target, pageSize, beforeId);
+            var dtos = rows.Messages.Select(r => new ChatMessageDto(
                 r.Role, r.Text, r.ToolName, r.Detail, r.CreatedAt,
                 ChatService.DeserializeImages(r.ImagesJson)
                     .Select(i => new ChatImageDto(i.DataUrl, i.Mime, i.Name, i.SizeBytes))
                     .ToList())).ToList();
-            return Results.Ok(dtos);
-        }).WithTags("Chat");
+            return Results.Ok(new ChatMessagesPageDto(dtos, pageSize, rows.NextBeforeId));
+        }).WithTags("Chat")
+        .WithSummary("Read 5 chat messages by default (pageSize 1-100), newest page in chronological order. Returns items, pageSize, hasMore and nextBeforeId; pass beforeId=nextBeforeId to read older messages.")
+        .AddEndpointFilter<PaginationValidationFilter>()
+        .Produces<ChatMessagesPageDto>().Produces(StatusCodes.Status400BadRequest);
 
-        // Returns the runId of an in-flight chat run for (slug, target), or null.
-        // Used by the drawer to reattach the SSE stream when reopened mid-run, so that
-        // assistant turns emitted while the drawer was closed (and any subsequent ones)
-        // surface in the UI.
-        api.MapGet("/projects/{slug}/chat/active", (string slug, string target, AgentRunRegistry reg) =>
-        {
-            var group = $"chat:{slug}:{target}";
-            var active = reg.ActiveForProject(slug)
-                .FirstOrDefault(r => r.ConcurrencyGroup == group);
-            var interrupted = active is null
-                && reg.LastInterruptedForChatTarget(slug, target) is not null;
-            return Results.Ok(new { runId = active?.RunId, interrupted });
-        }).WithTags("Chat");
+        // Reports whether a chat can reattach to an active run or recover an interrupted run.
+        api.MapGet("/projects/{slug}/chat/active", (string slug, string target, ChatConversationLookup conversations) =>
+            Results.Ok(conversations.GetActive(slug, target))).WithTags("Chat");
 
-        api.MapGet("/projects/{slug}/chat/model", async (
-            string slug, string target, ProjectService ps, ChatService cs,
-            SessionRegistry sessions, AgentRunRegistry runs) =>
+        api.MapGet("/projects/{slug}/chat/model", async (string slug, string target, ChatConversationLookup conversations) =>
         {
-            var project = await ps.GetProjectAsync(slug);
-            if (project is null) return Results.NotFound();
-            var workspacePath = ps.ResolveWorkspacePath(project);
-            var model = sessions.GetLastChatModel(workspacePath, target);
-            if (model is null && await cs.AnyAsync(slug, target))
-                model = runs.LastCompletedForChatTarget(slug, target)?.Model;
-            return Results.Ok(new { model, effort = ModelEffort.Effective(model ?? ClaudeModelCatalog.DefaultModel, sessions.GetLastChatEffort(workspacePath, target)) });
+            var model = await conversations.GetModelAsync(slug, target);
+            return model is null ? Results.NotFound() : Results.Ok(model);
         }).WithTags("Chat");
 
         api.MapDelete("/projects/{slug}/chat/session", async (string slug, string target, ProjectService ps, ChatService cs, SessionRegistry sessions) =>
@@ -401,7 +379,7 @@ public static partial class Endpoints
     }
 
     private const long ChatImageMaxBytes = 5 * 1024 * 1024;
-    private const int ChatImageMaxCount = 5;
+    internal const int ChatImageMaxCount = 5;
     private static readonly HashSet<string> ChatImageAllowedMime = new(StringComparer.OrdinalIgnoreCase)
     {
         "image/jpeg", "image/png", "image/gif", "image/webp",
@@ -450,7 +428,7 @@ public static partial class Endpoints
                 if (bytes.LongLength > ChatImageMaxBytes)
                     return (null, $"image too large (max {ChatImageMaxBytes} bytes)");
 
-                var ext = SniffImageExtension(bytes);
+                var ext = TicketImageFormat.SniffExtension(bytes);
                 var expectedExtension = img.Mime.ToLowerInvariant() switch
                 {
                     "image/jpeg" => "jpg",
@@ -475,7 +453,7 @@ public static partial class Endpoints
         }
     }
 
-    private static void CleanupChatImageFiles(IReadOnlyList<string> imagePaths)
+    internal static void CleanupChatImageFiles(IReadOnlyList<string> imagePaths)
     {
         foreach (var path in imagePaths)
         {

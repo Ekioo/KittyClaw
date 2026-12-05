@@ -30,6 +30,8 @@ public sealed class ChatService
             """);
             await d.Database.ExecuteSqlRawAsync(
                 "CREATE INDEX IF NOT EXISTS IX_ChatMessages_Target ON ChatMessages(TargetSlug, CreatedAt)");
+            await d.Database.ExecuteSqlRawAsync(
+                "CREATE INDEX IF NOT EXISTS IX_ChatMessages_Target_Id ON ChatMessages(TargetSlug, Id)");
             // Image paste support (#115): persist a JSON blob of data URLs so the drawer can
             // re-render thumbnails when the user reopens a past conversation.
             await MigrationGate.AddColumnIfMissingAsync(d, "ALTER TABLE ChatMessages ADD COLUMN imagesJson TEXT NULL");
@@ -54,6 +56,28 @@ public sealed class ChatService
             .Where(m => m.TargetSlug == targetSlug)
             .OrderBy(m => m.Id)
             .ToListAsync();
+    }
+
+    public async Task<ChatMessagePage> ListPageAsync(
+        string projectSlug, string targetSlug, int pageSize, int? beforeId = null)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pageSize);
+        ArgumentOutOfRangeException.ThrowIfEqual(pageSize, int.MaxValue);
+        await using var db = _projects.GetProjectDb(projectSlug);
+        await EnsureTableAsync(db);
+        var query = db.ChatMessages.AsNoTracking().Where(m => m.TargetSlug == targetSlug);
+        if (beforeId is int cursor)
+            query = query.Where(m => m.Id < cursor);
+
+        var messages = await query.OrderByDescending(m => m.Id).Take(pageSize + 1).ToListAsync();
+        int? nextBeforeId = null;
+        if (messages.Count > pageSize)
+        {
+            messages.RemoveAt(pageSize);
+            nextBeforeId = messages[^1].Id;
+        }
+        messages.Reverse();
+        return new ChatMessagePage(messages, nextBeforeId);
     }
 
     public async Task<bool> AnyAsync(string projectSlug, string targetSlug)
@@ -179,6 +203,8 @@ public sealed class ChatService
         await RecordMemoryResultAsync(projectSlug, targetSlug, checkpoint, "Failed", attemptCount,
             error, nextAttemptAt);
 }
+
+public sealed record ChatMessagePage(IReadOnlyList<ChatMessageRow> Messages, int? NextBeforeId);
 
 public sealed record ChatMemoryCandidate(string TargetSlug, int LatestMessageId, DateTime LastMessageAt,
     int LastConsolidatedMessageId, int AttemptCount);

@@ -1,5 +1,16 @@
 # KittyClaw
 
+**Give your AI agents a shared workspace, from repeatable workflows to flexible development.**
+
+Coordinating AI agents across projects means juggling terminals, tracking progress, and handing off tasks. KittyClaw brings that work into one Kanban board, supporting both reproducible processes and flexible, iterative work like software development.
+
+- Organize projects and tasks on a visual board.
+- Define repeatable workflows for processes that need consistency.
+- Let development tasks evolve through iteration, feedback, and changing priorities.
+- Coordinate Claude Code, OpenAI Codex, Grok Build, Mistral Vibe, or local Ollama models.
+- Trigger agent work as tasks move through columns, or schedule recurring tasks.
+- Keep project memory and execution logs to review and improve how work gets done.
+
 <p align="center">
   <img src="docs/assets/demo.webp" alt="KittyClaw demo" width="800" />
 </p>
@@ -8,9 +19,7 @@
   <a href="https://kittyclaw.dev">kittyclaw.dev</a> · <a href="https://kittyclaw.dev/#waitlist">Get early access</a>
 </p>
 
-**KittyClaw is a local control plane for software work performed by AI agents.** Submit a software ticket, watch it move across the live board, read the run that changed the code, inspect its verification evidence, and make the final release decision yourself.
-
-The product proves three things in one journey: **a live board**, **a readable run**, and **human validation before external release**. New boards start with `Backlog`, `Todo`, `InProgress`, `Blocked`, `Scheduled`, `Review`, and `Done` (columns remain customizable). Runs can use Claude Code, OpenAI Codex, Grok Build, or a local Ollama model.
+For software development, submit a ticket, watch it move across the live board, read the run that changed the code, inspect its verification evidence, and make the final release decision yourself. New boards start with `Backlog`, `Todo`, `InProgress`, `Blocked`, `Scheduled`, `Review`, and `Done`; columns remain customizable to fit each workflow.
 
 Follow the [guided five-minute demo](docs/product-journey-demo.md) to repeat the journey with a realistic software ticket. The companion [activation test protocol](docs/activation-test-protocol.md) measures whether qualified trial users reach their first run within ten minutes.
 

@@ -951,3 +951,97 @@ The initial review updated Claude Code; the explicit follow-up also updated
 system Git. No application source or package versions were modified, no paid
 agent was called, and no main/debug web instance, real credential or user project
 was used as an attack fixture.
+
+## Follow-up 2026-12-01: workspace links in workflow definitions
+
+### Confirmed file-integrity escape (CWE-59; OWASP A01/A08)
+
+A malicious workspace can supply a link below `.agents` that redirects ordinary
+host configuration operations outside the configured project. This is a host
+filesystem boundary, independent of permissions granted to a provider tool.
+Two disposable Windows fixtures against commit `efa5ff3` established the writes:
+
+- A junction at `.agents/schedules` caused `SaveColumnAsync` to replace an
+  external `column-<id>/tasks.json` with the owner's submitted task definition.
+- A junction at `.agents/processors/column-<id>` caused `SaveAsync` to replace
+  an external `processor.json`. The subsequent processor-memory check rejected
+  the link only after that external file had already changed.
+
+The attacker controls the workspace link; the victim performs an ordinary
+configuration save or pipeline import. The concrete impact is modification of
+unrelated JSON files writable by the host, with attacker-selected directory
+redirection. The two regression assertions on external file content failed
+against the original implementation. They now pass and the operation rejects
+the destination before writing. Only synthetic project data and disposable
+external files were used; no existing user file or credential was touched.
+
+### Correction and validation
+
+Definition saves and explicit deletions now validate every existing descendant
+from the trusted workspace through the complete target path. Discovery skips
+linked files and directories and validates returned paths before loading them
+into the runtime projection. Processor migration, its durable-write destination
+and scheduled-task route repair use the same boundary. Pipeline-kit preview and
+installation reject required linked definition roots. Newly allocated column
+destinations are checked before entering the rollback journal, so rejection
+does not strand an imported pipeline or embedded skill.
+
+`WorkflowDefinitionPathSecurityTests` adds 15 cases for both reproduced writes,
+linked-file/directory discovery, explicit deletion, directory cycles, legacy
+processor migration and root/column import rejection with rollback. Cycle tests
+verify traversal behavior; no separate availability exploit is claimed.
+
+Validation used SDK **10.0.404** in a detached Windows worktree at `efa5ff3` plus
+this patch, excluding the unrelated edits in the main working tree:
+
+- Original-code reproduction: **2 executed, 2 failed as expected**, because the
+  synthetic external definitions changed.
+- Service regressions: **74 passed**, including all 15 new cases, processor/skill
+  services, scheduled definitions, pipeline import/rollback and memory paths.
+- In-process HTTP/MCP and schedule-engine regressions: **17 passed**, covering
+  pipeline import/export, scheduled-task contracts, round trips and rejection.
+- Final rebuild after strengthening the import external-directory assertion:
+  **15 new cases passed again**. These overlap the 74-case run.
+
+All successful runs had zero skipped tests. TRX/log evidence is retained under
+`%TEMP%/KittyClaw-definition-security-20261201`. Integration factories use fresh
+project/data directories, test secret protectors and the mock provider binary.
+Neither the main instance nor any real agent/provider was used.
+
+### OWASP coverage and dependency review
+
+The [OWASP Top 10:2025](https://top10.owasp.org/Top10/2025/) is a coverage guide;
+current maintainer advisories are checked separately against actual versions.
+This batch's coverage does not constitute a complete application penetration test.
+
+| Category | Evidence and remaining coverage in this batch |
+| --- | --- |
+| A01 Broken Access Control | Confirmed workspace path escape corrected; new agent API grants and ticket-file boundaries still need a dedicated review. |
+| A02 Security Misconfiguration | Middleware order and browser policy spot-checked; no deployment-wide configuration review. |
+| A03 Software Supply Chain Failures | Resolved dependency feed and recent maintainer advisories reviewed; no confirmed newly applicable dependency flaw. |
+| A04 Cryptographic Failures | Existing vault/redaction path spot-checked; no new cryptographic analysis or real-secret tests. |
+| A05 Injection | Existing Markdown HTML/URI restrictions and PowerShell placeholder transport spot-checked; not every subprocess or rendering sink reviewed. |
+| A06 Insecure Design | Definition ownership and import compensation reviewed; broader workflow threat model remains open. |
+| A07 Authentication Failures | Access-gate order checked; new agent pairing/grant semantics require deeper review. |
+| A08 Software or Data Integrity Failures | Linked workflow definitions no longer redirect host I/O or enter the runtime projection. |
+| A09 Security Logging and Alerting Failures | Existing escaped-JSON secret redaction spot-checked; broader alert coverage not evaluated. |
+| A10 Mishandling of Exceptional Conditions | Linked import rejection/rollback and per-project engine recovery reviewed and tested; other error paths remain open. |
+
+The public-only NuGet vulnerability query completed with exit 0 and no vulnerable
+entries across six resolved project graphs. Recent published/updated advisories
+since November 27 were queried from the ASP.NET Core, .NET runtime, MCP C# SDK,
+Mermaid, Markdig, YamlDotNet and Velopack maintainers; no new applicable flaw was
+confirmed. The Mermaid `@11` CDN alias resolved to **11.17.2**. No package or
+system-tool version was changed. A clear feed is not proof of absence. The
+previously recorded MCP 2.1.0 advisory remains conditional; the new agent API
+authentication model was not fully reassessed against it in this batch.
+
+### Limits and next step
+
+Checks reject existing links; they do not prevent concurrent filesystem
+replacement between validation and I/O. The configured workspace root remains
+trusted, and provider tools are a separate execution boundary. The full test
+suite, Linux/macOS behavior, loaded runtimes of live processes and existing
+self-contained deployments were not validated. Next review: follow scoped agent
+API grants and ticket attachments from authentication through their file/service
+authorization checks, using isolated data and confirmed attack paths only.

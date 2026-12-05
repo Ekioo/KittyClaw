@@ -1,5 +1,8 @@
 {
   "TicketAttachments": "Anhänge",
   "TicketAttachmentReveal": "Dateispeicherort öffnen",
-  "TicketAttachmentRevealFailed": "Der Dateispeicherort konnte nicht geöffnet werden."
+  "TicketAttachmentRevealFailed": "Der Dateispeicherort konnte nicht geöffnet werden.",
+  "TicketImagePasteRejected": "Fügen Sie ein PNG-, JPEG-, GIF- oder WebP-Bild mit höchstens 10 MiB ein.",
+  "TicketImageDraftStorageFailed": "Das Bild konnte nicht im Entwurf gespeichert werden. Speichern Sie das Ticket, bevor Sie diesen Editor schließen.",
+  "TicketImageSaveFailed": "Die eingefügten Bilder konnten nicht gespeichert werden. Entfernen Sie sie oder fügen Sie sie erneut ein und versuchen Sie es noch einmal."
 }

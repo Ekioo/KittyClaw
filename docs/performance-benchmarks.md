@@ -48,6 +48,11 @@ Every ticket has five comments, three activities and three labels drawn from twe
 shared labels. Parents form an acyclic chain of unresolved dependencies (19 or 199
 edges). Workloads verify child and blocker relationships, not only successful status codes.
 
+API board reads measure the default page of 20 summaries in `{ items, pagination }`.
+The complex-board workload checks both the total count and relationships on that
+page. SQLite service reads still load the full board. Compare API measurements
+only against baselines using the same pagination contract.
+
 Concurrency batches use the simple boards, independent EF contexts/connections, and
 worker threads released through a shared start gate. Each worker performs four operations:
 readers load the full board, writers commit atomic token-counter increments on separate

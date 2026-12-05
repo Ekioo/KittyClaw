@@ -8,8 +8,9 @@ public static partial class Endpoints
 {
     private static void MapColumnExecutions(RouteGroupBuilder api)
     {
-        api.MapGet("/projects/{slug}/column-executions", HandleListColumnExecutions).Produces<List<KittyClaw.Core.Models.ColumnExecution>>()
-            .WithTags("Pipelines");
+        api.MapGet("/projects/{slug}/column-executions", HandleListColumnExecutions).Produces<KittyClaw.Core.Models.PageResult<KittyClaw.Core.Models.ColumnExecution>>()
+            .WithTags("Pipelines").WithSummary("List newest column executions with items and pagination. Defaults to 20 entries, pageSize 1-100; older history remains accessible.")
+            .AddEndpointFilter<PaginationValidationFilter>().Produces(StatusCodes.Status400BadRequest);
 
         api.MapPost("/projects/{slug}/column-executions/{executionId}/retry", HandleRetryColumnExecution).WithTags("Pipelines");
 
@@ -25,9 +26,10 @@ public static partial class Endpoints
     }
 
     // Shared application handlers used by REST endpoints and MCP tools.
-    internal static async Task<IResult> HandleListColumnExecutions(string slug, int? ticketId, ColumnExecutionService executions)
+    internal static async Task<IResult> HandleListColumnExecutions(string slug, int? ticketId, ColumnExecutionService executions,
+        int page = 1, int pageSize = 20)
     {
-        return Results.Ok(await executions.ListAsync(slug, ticketId));
+        return Results.Ok(await executions.ListPageAsync(slug, new(page, pageSize), ticketId));
     }
 
     internal static async Task<IResult> HandleRetryColumnExecution(string slug, string executionId, ColumnExecutionService executions,

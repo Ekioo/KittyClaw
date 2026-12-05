@@ -84,6 +84,7 @@ public sealed class ColumnScheduledTaskService(
         await gate.WaitAsync();
         try
         {
+            _ = await GetDefinitionPathAsync(projectSlug, columnId);
             await using var db = projects.GetProjectDb(projectSlug);
             await ColumnService.EnsureBoardColumnsTableAsync(db);
             await EnsureTablesAsync(db);
@@ -117,11 +118,12 @@ public sealed class ColumnScheduledTaskService(
             await EnsureTablesAsync(db);
             var project = await projects.GetProjectAsync(projectSlug)
                 ?? throw new InvalidOperationException($"Le projet '{projectSlug}' n’existe pas.");
-            var root = Path.Combine(projects.ResolveWorkspacePath(project), ".agents", "schedules");
+            var workspace = projects.ResolveWorkspacePath(project);
+            var root = AgentContextFiles.RequirePath(workspace, Path.Combine(workspace, ".agents", "schedules"));
             if (Directory.Exists(root))
             {
                 var deletedReference = $"column-{columnId}";
-                foreach (var otherPath in Directory.EnumerateFiles(root, "tasks.json", SearchOption.AllDirectories))
+                foreach (var otherPath in AgentContextFiles.EnumerateFiles(workspace, root, "tasks.json"))
                 {
                     if (string.Equals(otherPath, path, StringComparison.OrdinalIgnoreCase)) continue;
                     var file = JsonSerializer.Deserialize<ColumnTasksDefinition>(
@@ -282,7 +284,8 @@ public sealed class ColumnScheduledTaskService(
     {
         var project = await projects.GetProjectAsync(projectSlug)
             ?? throw new InvalidOperationException($"Le projet '{projectSlug}' n’existe pas.");
-        return Path.Combine(projects.ResolveWorkspacePath(project), ".agents", "schedules", $"column-{columnId}", "tasks.json");
+        var workspace = projects.ResolveWorkspacePath(project);
+        return AgentContextFiles.RequirePath(workspace, Path.Combine(workspace, ".agents", "schedules", $"column-{columnId}", "tasks.json"));
     }
 
     internal static DateTime ComputeNext(string cron, string timeZoneId, DateTime nowUtc)
@@ -313,12 +316,13 @@ public sealed class ColumnScheduledTaskService(
     {
         var project = await projects.GetProjectAsync(projectSlug)
             ?? throw new InvalidOperationException($"Le projet '{projectSlug}' n’existe pas.");
-        var root = Path.Combine(projects.ResolveWorkspacePath(project), ".agents", "schedules");
+        var workspace = projects.ResolveWorkspacePath(project);
+        var root = AgentContextFiles.RequirePath(workspace, Path.Combine(workspace, ".agents", "schedules"));
         Directory.CreateDirectory(root);
         var knownColumns = await db.BoardColumns.Select(column => column.Id).ToListAsync();
         var definedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var protectedColumns = new HashSet<int>();
-        foreach (var path in Directory.EnumerateFiles(root, "tasks.json", SearchOption.AllDirectories)
+        foreach (var path in AgentContextFiles.EnumerateFiles(workspace, root, "tasks.json")
                      .OrderBy(path => path, StringComparer.OrdinalIgnoreCase))
         {
             string? content = null;

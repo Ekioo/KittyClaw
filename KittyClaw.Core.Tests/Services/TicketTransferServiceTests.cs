@@ -9,23 +9,79 @@ namespace KittyClaw.Core.Tests.Services;
 
 public sealed class TicketTransferServiceTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Pasted_images_are_inserted_in_place_without_comments(bool createWithImage)
+    {
+        using var temp = new TempDir();
+        var (_, tickets, projects, slug, _) = await BuildSut(temp);
+        const string placeholder = "![](kittyclaw-paste:00112233445566778899aabbccddeeff)";
+        var description = "Before " + placeholder + " after\n\n![](/uploads/previous.png)";
+        var png = Convert.FromBase64String(Api.TicketAttachmentHttpTests.SamplePng);
+        var images = new[]
+        {
+            new TicketDescriptionImage(placeholder, _ => Task.FromResult<Stream>(new MemoryStream(png))),
+        };
+        var existing = createWithImage ? null : await tickets.CreateTicketAsync(slug, "Existing ticket");
+        var ticket = createWithImage
+            ? await tickets.CreateTicketAsync(slug, "New ticket", description, descriptionImages: images)
+            : (await tickets.UpdateDescriptionAsync(slug, existing!.Id, description, images)).Ticket!;
+
+        var files = new TicketAttachmentService(projects);
+        var attachment = Assert.Single((await files.ListAsync(slug, ticket.Id, default))!);
+        Assert.Equal("image/png", attachment.ImageContentType);
+        Assert.Equal(png, await File.ReadAllBytesAsync(files.BlobPath(attachment.Id)));
+        var saved = (await tickets.GetTicketAsync(slug, ticket.Id))!;
+        Assert.Equal(description.Replace(placeholder, TicketAttachmentService.ImageMarkdown(slug, attachment)), saved.Description);
+        Assert.Empty(saved.Comments);
+    }
+
     [Fact]
-    public async Task Transfer_preserves_attachment_bytes_metadata_and_download_links()
+    public async Task A_failed_paste_leaves_the_description_and_attachments_unchanged()
+    {
+        using var temp = new TempDir();
+        var (_, tickets, projects, slug, _) = await BuildSut(temp);
+        var ticket = await tickets.CreateTicketAsync(slug, "Existing ticket", "Original description");
+        const string first = "![](kittyclaw-paste:00112233445566778899aabbccddeeff)";
+        const string second = "![](kittyclaw-paste:00112233445566778899aabbccddee00)";
+        var png = Convert.FromBase64String(Api.TicketAttachmentHttpTests.SamplePng);
+        var images = new[]
+        {
+            new TicketDescriptionImage(first, _ => Task.FromResult<Stream>(new MemoryStream(png))),
+            new TicketDescriptionImage(second, _ => Task.FromResult<Stream>(new MemoryStream("invalid"u8.ToArray()))),
+        };
+        await Assert.ThrowsAsync<ArgumentException>(() => tickets.UpdateDescriptionAsync(slug, ticket.Id, first + second, images));
+        Assert.Equal("Original description", (await tickets.GetTicketAsync(slug, ticket.Id))!.Description);
+        Assert.Empty((await new TicketAttachmentService(projects).ListAsync(slug, ticket.Id, default))!);
+        Assert.DoesNotContain(Directory.EnumerateFiles(Path.Combine(temp.Path, "attachments")),
+            path => Path.GetFileName(path) != ".maintenance.lock");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Transfer_preserves_attachment_bytes_metadata_and_links(bool inlineImage)
     {
         using var temp = new TempDir();
         var (transfers, tickets, projects, source, target) = await BuildSut(temp);
         var ticket = await tickets.CreateTicketAsync(source, "With attachment", status: "Todo");
         var files = new TicketAttachmentService(projects);
-        using var input = new MemoryStream("Synthetic attachment"u8.ToArray());
-        var attachment = await files.AddAsync(source, ticket.Id, "notes.txt", "owner", input, default);
+        var bytes = inlineImage ? Convert.FromBase64String(Api.TicketAttachmentHttpTests.SamplePng) : "Synthetic attachment"u8.ToArray();
+        using var input = new MemoryStream(bytes);
+        var attachment = await files.AddAsync(source, ticket.Id, inlineImage ? "screen.png" : "notes.txt", "owner", input, default, inlineImage: inlineImage);
         Assert.NotNull(attachment);
         await transfers.TransferAsync(source, ticket.Id, target, "owner");
         Assert.Null(await files.FindAsync(source, ticket.Id, attachment.Id, default));
         var moved = await files.FindAsync(target, ticket.Id, attachment.Id, default);
         Assert.NotNull(moved); Assert.Equal(attachment.FileName, moved.FileName);
-        Assert.Equal("Synthetic attachment", await File.ReadAllTextAsync(files.BlobPath(moved.Id)));
+        Assert.Equal(bytes, await File.ReadAllBytesAsync(files.BlobPath(moved.Id)));
+        Assert.Equal(attachment.ImageContentType, moved.ImageContentType);
         var result = await tickets.GetTicketAsync(target, ticket.Id);
-        Assert.Contains(result!.Comments, c => c.Content.Contains(TicketAttachmentService.DownloadUrl(target, ticket.Id, moved.Id)));
+        if (inlineImage)
+            Assert.Equal(TicketAttachmentService.ImageMarkdown(target, moved), result!.Description);
+        else
+            Assert.Contains(result!.Comments, c => c.Content.Contains(TicketAttachmentService.DownloadUrl(target, ticket.Id, moved.Id)));
     }
     [Theory]
     [InlineData(false)]

@@ -30,6 +30,7 @@ Blazor Server frontend for managing the board: visualize columns and tickets, ed
 ## Features
 - The project board subscribes directly to `TicketService.TicketStatusChanged` and `TicketCreated`, so internal workflow and scheduled moves refresh the visible cards without relying on REST/MCP notifications or a page reload. Subscriptions are removed when the board is disposed.
 - Ticket details display the latest 30 timeline entries across comments, activities and JEV history. The load-more button expands the combined timeline by 30; refreshes preserve the expanded window. SQLite comment and activity queries are bounded to the visible window plus one entry. Other service callers retain complete history by default.
+- The instruction drawer accepts drafts while loading the latest 30 stored entries and restoring the session. Sending becomes available after session restoration. Chat and ticket intake share the provider catalogue initialized in the background after HTTP startup. The button above the transcript loads earlier entries in batches of 30.
 - Instruction chat, ticket run logs, and tile-creation chat share `ConversationDrawer`,
   `ConversationView`, `ConversationMessage`, `ConversationComposer`,
   `ConversationActivity`, and `ConversationTimestamp`. The view owns the common
@@ -159,12 +160,18 @@ The agent returns a validated JSON reply, optionally containing an actionable
 English title and description. The UI owns creation through `TicketService`,
 retaining the selected pipeline, parent, labels and priority.
 
+The composer uses the same provider catalogue, model picker, and effort control as
+New instruction. Pasted or selected images preview before sending and can form a
+message on their own. The latest five images in the open conversation stay available
+to the assistant on subsequent turns.
+
 Automatic creation is enabled by default and can be disabled before sending for
 manual review. Create now requests a draft immediately from the available answers;
 unanswered decisions must be recorded rather than invented. Switching tabs keeps
 both drafts mounted. Closing cancels the current provider turn. Browser session storage
-preserves conversation history, the unsent message, assisted/manual mode, creation
-preference and all prepared ticket fields per project, pipeline and parent ticket.
+preserves the text conversation history, unsent text, model and effort selection,
+assisted/manual mode, creation preference and all prepared ticket fields per project,
+pipeline and parent ticket. Images are kept in the open drawer's memory.
 Reopening New Ticket restores this draft, including after a page reload in the same
 tab. Only successful ticket creation clears it; failed creation retains it.
 Provider failures leave the conversation

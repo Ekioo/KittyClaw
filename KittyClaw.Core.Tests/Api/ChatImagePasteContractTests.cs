@@ -118,7 +118,7 @@ public class ChatImagePasteContractTests
         Assert.Contains("data-testid=\"chat-message-images\"", drawer);
         Assert.Contains("data-testid=\"chat-message-image\"", drawer);
         Assert.Contains("new ChatMessage(\"user\", text, sentImages)", drawer);
-        Assert.Contains("m.Images?", drawer);
+        Assert.Contains("ChatService.DeserializeImages(row.ImagesJson)", drawer);
     }
 
     [Fact]

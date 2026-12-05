@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using KittyClaw.Core.Services;
 using KittyClaw.Web.Api;
+using KittyClaw.Web.Markdown;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -17,6 +18,8 @@ public sealed class TicketAttachmentHttpTests : IClassFixture<TicketAttachmentHt
 {
     private readonly Factory _factory;
     public TicketAttachmentHttpTests(Factory factory) => _factory = factory;
+
+    internal const string SamplePng = "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFklEQVR4nGNQa4kiCTGMahjVMHw1AAAGYgQQhI0twwAAAABJRU5ErkJggg==";
 
     private static MultipartFormDataContent Upload(byte[] bytes, string name = "report.txt", string? author = "agent")
     {
@@ -54,12 +57,67 @@ public sealed class TicketAttachmentHttpTests : IClassFixture<TicketAttachmentHt
         Assert.Equal(bytes, await download.Content.ReadAsByteArrayAsync());
         Assert.Equal("attachment", download.Content.Headers.ContentDisposition!.DispositionType);
         Assert.Equal("application/octet-stream", download.Content.Headers.ContentType!.MediaType);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(attachment.Url + "/preview")).StatusCode);
         Assert.Equal("nosniff", download.Headers.GetValues("X-Content-Type-Options").Single());
         Assert.Contains(download.Headers.GetValues("Content-Security-Policy"), policy => policy.Contains("sandbox"));
         var ticket = await client.GetStringAsync($"/api/projects/{slug}/tickets/{id}");
         Assert.Contains(attachment.Url, ticket);
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/projects/{slug}/tickets/{id + 1}/attachments/{attachment.Id}")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/projects/missing/tickets/{id}/attachments/{attachment.Id}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Inline_upload_renders_only_an_image_in_the_description_and_can_be_removed()
+    {
+        var (client, slug, id) = await Ticket();
+        using var lifetime = client;
+        var path = $"/api/projects/{slug}/tickets/{id}";
+        using var patch = await client.PatchAsJsonAsync(path, new { description = "Original description", author = "owner" });
+        patch.EnsureSuccessStatusCode();
+        var bytes = Convert.FromBase64String(SamplePng);
+        async Task<HttpResponseMessage> Send(string suffix)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, path + "/attachments" + suffix)
+                { Content = Upload(bytes, "screen[1].png") };
+            request.Headers.Add("Idempotency-Key", "paste-1");
+            return await client.SendAsync(request);
+        }
+
+        using var invalid = Upload("<svg onload='alert(1)'/>"u8.ToArray(), "image.png");
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync(path + "/attachments?inline=true", invalid)).StatusCode);
+        using var created = await Send("?inline=true");
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var image = await created.Content.ReadFromJsonAsync<TicketAttachmentResponse>();
+        Assert.NotNull(image?.PreviewUrl);
+        Assert.NotNull(image.Markdown);
+        using var replayed = await Send("?inline=true");
+        Assert.Equal(HttpStatusCode.OK, replayed.StatusCode);
+        using var conflict = await Send("");
+        Assert.Equal(HttpStatusCode.Conflict, conflict.StatusCode);
+
+        var ticket = await client.GetFromJsonAsync<JsonElement>(path);
+        var description = ticket.GetProperty("description").GetString();
+        Assert.Equal("Original description\n\n" + image.Markdown, description);
+        var html = Markdig.Markdown.ToHtml(description!, CommentMarkdownPipeline.Build());
+        Assert.Contains($"<img src=\"{image.PreviewUrl}\" alt=\"screen[1].png\"", html);
+        Assert.DoesNotContain("<a ", html);
+        Assert.Empty(ticket.GetProperty("comments").EnumerateArray());
+        Assert.Single((await client.GetFromJsonAsync<TicketAttachmentResponse[]>(path + "/attachments"))!);
+
+        using var preview = await client.GetAsync(image.PreviewUrl);
+        Assert.Equal(HttpStatusCode.OK, preview.StatusCode);
+        Assert.Equal("image/png", preview.Content.Headers.ContentType!.MediaType);
+        Assert.Null(preview.Content.Headers.ContentDisposition);
+        Assert.Equal(bytes, await preview.Content.ReadAsByteArrayAsync());
+        using var download = await client.GetAsync(image.Url);
+        Assert.Equal("attachment", download.Content.Headers.ContentDisposition!.DispositionType);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(image.PreviewUrl.Replace($"/tickets/{id}/", $"/tickets/{id + 1}/"))).StatusCode);
+
+        using var delete = new HttpRequestMessage(HttpMethod.Delete, image.Url)
+            { Content = JsonContent.Create(new DeleteTicketAttachmentRequest("owner")) };
+        Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(delete)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(image.PreviewUrl)).StatusCode);
+        Assert.Equal("Original description", (await client.GetFromJsonAsync<JsonElement>(path)).GetProperty("description").GetString());
     }
 
     [Fact]

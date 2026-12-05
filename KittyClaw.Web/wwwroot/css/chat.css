@@ -169,6 +169,12 @@
     font-family: monospace;
     border-bottom-left-radius: 3px;
 }
+.chat-history-controls {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.4rem;
+}
 .chat-history-loading {
     flex: 1;
     min-height: 8rem;

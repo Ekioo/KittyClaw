@@ -4,8 +4,11 @@
 @using KittyClaw.Core.Services
 @using KittyClaw.Core.Extensions
 @using KittyClaw.Web.Extensions
+@using KittyClaw.Web.Services
 @inject ProjectService ProjectService
 @inject TicketService TicketService
+@inject TicketAttachmentService AttachmentService
+@inject ILogger<TicketPanel> Logger
 @inject LabelService LabelService
 @inject ColumnService ColumnService
 @inject ColumnProcessorService ProcessorService
@@ -497,13 +500,14 @@
         <div class="fullscreen-editor">
             <div class="fullscreen-editor-header">
                 <span>@(_fullscreenTarget == "description" ? L["FullscreenDescription"] : L["FullscreenComment"])</span>
-                <button class="icon-btn cancel-icon-btn" @onclick="CancelFullscreen">&#10005;</button>
+                <button class="icon-btn cancel-icon-btn" disabled="@_fullscreenSaving" @onclick="CancelFullscreen">&#10005;</button>
             </div>
-            <textarea @ref="_editorTextarea" @bind="_fullscreenText" @bind:event="oninput"></textarea>
+            <textarea @ref="_editorTextarea" @bind="_fullscreenText" @bind:event="oninput" readonly="@_fullscreenSaving"></textarea>
             <SpeechInput />
+            @if (_fullscreenError is not null) { <p role="alert">@_fullscreenError</p> }
             <div class="fullscreen-editor-footer">
-                <button @onclick="SaveFullscreen">@L["Save"]</button>
-                <button class="cancel-btn" @onclick="CancelFullscreen">@L["Cancel"]</button>
+                <button @onclick="SaveFullscreen" disabled="@_fullscreenSaving">@L["Save"]</button>
+                <button class="cancel-btn" @onclick="CancelFullscreen" disabled="@_fullscreenSaving">@L["Cancel"]</button>
             </div>
         </div>
     </div>
@@ -613,6 +617,8 @@
     private bool _showDiscardConfirm;
     private ElementReference _editorTextarea;
     private bool _pasteListenerAttached;
+    private bool _fullscreenSaving;
+    private string? _fullscreenError;
 
     // Chat drawer (ticket-scoped)
     private bool _showChatDrawer;
@@ -744,7 +750,11 @@
         if (!string.IsNullOrEmpty(_fullscreenTarget) && !_pasteListenerAttached)
         {
             _pasteListenerAttached = true;
-            await JS.InvokeVoidAsync("attachImagePaste", _editorTextarea, "/api/images");
+            if (_fullscreenTarget == "description")
+                await JS.InvokeVoidAsync("ticketDescriptionImages.attach", _editorTextarea, null, TicketImageFormat.MaximumBytes,
+                    L["TicketImagePasteRejected"], L["TicketImageDraftStorageFailed"]);
+            else
+                await JS.InvokeVoidAsync("attachImagePaste", _editorTextarea, "/api/images");
         }
     }
 
@@ -1273,6 +1283,7 @@
     private void OpenFullscreen(string target)
     {
         _fullscreenTarget = target;
+        _fullscreenError = null;
         _fullscreenText = target switch
         {
             "description" => _ticket?.Description ?? "",
@@ -1291,6 +1302,7 @@
         {
             InvokeAsync(() =>
             {
+                if (_fullscreenSaving) { ArmFullscreenEscape(); return; }
                 if (_fullscreenText != _fullscreenOriginalText)
                 {
                     _showDiscardConfirm = true;
@@ -1307,6 +1319,7 @@
 
     private void CancelFullscreen()
     {
+        if (_fullscreenSaving) return;
         _escFullscreenEditor?.Dispose();
         _escFullscreenEditor = null;
         _showDiscardConfirm = false;
@@ -1330,26 +1343,44 @@
 
     private async Task SaveFullscreen()
     {
-        _escFullscreenEditor?.Dispose();
-        _escFullscreenEditor = null;
+        if (_fullscreenSaving) return;
         var target = _fullscreenTarget;
         var text = _fullscreenText;
-        _fullscreenTarget = "";
-        _fullscreenText = "";
-        _pasteListenerAttached = false;
+        if (target == "description" && _ticket is { } ticket)
+        {
+            var slug = Slug;
+            var oldDesc = ticket.Description;
+            _fullscreenError = null;
+            _fullscreenSaving = true;
+            try
+            {
+                await using var clipboard = new DescriptionImageClipboard(JS, _editorTextarea);
+                var (updated, attachmentIds) = await TicketService.UpdateDescriptionAsync(slug, ticket.Id, text, clipboard.Read(text));
+                if (updated is not null)
+                {
+                    if (attachmentIds.Length > 0) BoardUpdateNotifier.NotifyProjectUpdated(slug);
+                    PushUndo?.Invoke($"{L["UndoDescription"]} #{ticket.Id}", async () =>
+                    {
+                        await TicketService.UpdateTicketAsync(slug, ticket.Id, description: oldDesc);
+                        foreach (var id in attachmentIds)
+                            await AttachmentService.DeleteAsync(slug, ticket.Id, id, "owner", default);
+                        if (attachmentIds.Length > 0) BoardUpdateNotifier.NotifyProjectUpdated(slug);
+                    });
+                }
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning(ex, "Ticket description could not be saved for {Project}/{TicketId}", slug, ticket.Id);
+                _fullscreenError = TicketDescriptionImage.Find(text).Any() ? L["TicketImageSaveFailed"] : ex.Message;
+                return;
+            }
+            finally { _fullscreenSaving = false; }
+            if (_disposed || Slug != slug || TicketId != ticket.Id) return;
+        }
 
+        CancelFullscreen();
         switch (target)
         {
-            case "description":
-                if (_ticket is not null)
-                {
-                    var oldDesc = _ticket.Description;
-                    var descTicketId = _ticket.Id;
-                    await TicketService.UpdateTicketAsync(Slug, descTicketId, description: text);
-                    PushUndo?.Invoke($"{L["UndoDescription"]} #{descTicketId}", async () =>
-                        await TicketService.UpdateTicketAsync(Slug, descTicketId, description: oldDesc));
-                }
-                break;
             case "newComment":
                 if (_ticket is not null && !string.IsNullOrWhiteSpace(text))
                     await TicketService.AddCommentAsync(Slug, _ticket.Id, text.Trim());

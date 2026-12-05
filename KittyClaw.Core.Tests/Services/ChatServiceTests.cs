@@ -7,6 +7,34 @@ namespace KittyClaw.Core.Tests.Services;
 public sealed class ChatServiceTests
 {
     [Fact]
+    public async Task HistoryPages_StayInOrderAndExcludeNewMessagesWhenPagingBack()
+    {
+        using var tmp = new TempDir();
+        var projects = new ProjectService(tmp.Path);
+        var project = await projects.CreateProjectAsync("chat-history-pages");
+        var chats = new ChatService(projects);
+        for (var index = 1; index <= 6; index++)
+        {
+            await chats.AppendAsync(project.Slug, "owner-chat", "user", $"Message {index}");
+            await chats.AppendAsync(project.Slug, "other-chat", "user", "Other conversation");
+        }
+
+        var recent = await chats.ListPageAsync(project.Slug, "owner-chat", 2);
+        Assert.Equal(["Message 5", "Message 6"], recent.Messages.Select(m => m.Text));
+        Assert.Equal(recent.Messages[0].Id, recent.NextBeforeId);
+        await chats.AppendAsync(project.Slug, "owner-chat", "assistant", "New reply");
+
+        var older = await chats.ListPageAsync(project.Slug, "owner-chat", 2, recent.NextBeforeId);
+        Assert.Equal(["Message 3", "Message 4"], older.Messages.Select(m => m.Text));
+        Assert.Equal(older.Messages[0].Id, older.NextBeforeId);
+
+        var oldest = await chats.ListPageAsync(project.Slug, "owner-chat", 2, older.NextBeforeId);
+        Assert.Equal(["Message 1", "Message 2"], oldest.Messages.Select(m => m.Text));
+        Assert.Null(oldest.NextBeforeId);
+        Assert.Equal(7, (await chats.ListAsync(project.Slug, "owner-chat")).Count);
+    }
+
+    [Fact]
     public async Task Images_ArePersistedInOrderAndSurviveServiceRestart()
     {
         using var tmp = new TempDir();

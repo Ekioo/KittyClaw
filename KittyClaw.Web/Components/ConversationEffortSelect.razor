@@ -1,0 +1,25 @@
+@using KittyClaw.Core.Automation
+@inject LocalizationService L
+
+<label class="chat-effort-picker">
+    <select class="chat-drawer-model-select" aria-label="@L["ChatEffort"]" @bind:get="Value"
+            @bind:set="value => ValueChanged.InvokeAsync(value)" disabled="@(Disabled || Options.Count == 0)">
+        @if (Options.Count == 0)
+        {
+            <option value="">@L["ChatEffortUnsupported"]</option>
+        }
+        @foreach (var effort in Options)
+        {
+            <option value="@effort">@effort</option>
+        }
+    </select>
+</label>
+
+@code {
+    [Parameter] public string? Model { get; set; }
+    [Parameter] public string Value { get; set; } = "";
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+
+    private IReadOnlyList<string> Options => ModelEffort.Options(Model);
+}

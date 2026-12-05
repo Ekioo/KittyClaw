@@ -14,6 +14,19 @@ namespace KittyClaw.Web.Api;
 [McpServerToolType]
 public sealed class McpManagementTools(IServiceProvider services, ProjectService projects)
 {
+    [McpServerTool(Name = "insert_ticket_image", ReadOnly = false, Destructive = false, Idempotent = false)]
+    [Description("Attach a PNG, JPEG, GIF or WebP up to 10 MiB and append it as a Markdown image in the existing ticket description. Returns the attachment id, download URL, preview URL and Markdown. Reuse an idempotency key to retry without appending the image twice.")]
+    public Task<JsonElement> InsertTicketImage(
+        [Description("Project slug from list_projects.")] string project,
+        [Description("Ticket id.")] int id,
+        [Description("Image filename, used as the alternate text.")] string fileName,
+        [Description("Standard base64 of the image bytes, without a data URL prefix.")] string contentBase64,
+        [Description("Name of the person or agent adding the image.")] string author = "owner",
+        [Description("Stable key for retries of the same upload.")] string? idempotencyKey = null,
+        CancellationToken cancellationToken = default) =>
+        ExecuteAsync(project, () => Endpoints.HandleInsertTicketImage(project, id, fileName, author, contentBase64, idempotencyKey,
+            services.GetRequiredService<TicketAttachmentService>(), services.GetRequiredService<BoardUpdateNotifier>(), cancellationToken));
+
     [McpServerTool(Name = "apply_ticket_improvement", ReadOnly = false, Destructive = true, Idempotent = false)]
     [Description("Atomically apply a reviewed ticket description and acceptance criteria. Supply author and expectedUpdatedAt equal to ticketUpdatedAt returned by analyze_ticket_improvement. A changed ticket is rejected (409) with no partial writes. Preserves unchanged criteria and their evidence. Does not run a model or create subtickets.")]
     public Task<JsonElement> ApplyTicketImprovement(string project, int id, ApplyTicketImprovementRequest request) =>
@@ -187,7 +200,8 @@ public sealed class McpManagementTools(IServiceProvider services, ProjectService
     public Task<JsonElement> ConfigureLocalModel(
         [Description("Project slug from list_projects.")] string project,
         [Description("Fields for this operation.")] SaveLocalModelConfigRequest request) =>
-        ExecuteAsync(project, () => Endpoints.HandleConfigureLocalModel(project, request, services.GetRequiredService<ProjectService>()));
+        ExecuteAsync(project, () => Endpoints.HandleConfigureLocalModel(project, request,
+            services.GetRequiredService<ProjectService>(), services.GetRequiredService<ConversationModelCatalog>()));
 
     [McpServerTool(Name = "create_member", ReadOnly = false, Destructive = false, Idempotent = false)]
     [Description("Create a project member.")]
@@ -312,11 +326,13 @@ public sealed class McpManagementTools(IServiceProvider services, ProjectService
         ExecuteAsync(project, () => Endpoints.HandleDeleteColumnProcessor(project, columnId, services.GetRequiredService<ColumnProcessorService>(), services.GetRequiredService<BoardUpdateNotifier>()));
 
     [McpServerTool(Name = "list_column_executions", ReadOnly = true, Destructive = false, Idempotent = true)]
-    [Description("List column executions, optionally for one ticket.")]
+    [Description("List newest column executions with items and pagination. Defaults to 20 per page, pageSize 1-100. Optionally filter by ticket; older history remains accessible.")]
     public Task<JsonElement> ListColumnExecutions(
         [Description("Project slug from list_projects.")] string project,
-        [Description("Optional ticket id filter.")] int? ticketId = null) =>
-        ExecuteAsync(project, () => Endpoints.HandleListColumnExecutions(project, ticketId, services.GetRequiredService<ColumnExecutionService>()));
+        [Description("Optional ticket id filter.")] int? ticketId = null,
+        [Description("Page starting at 1.")] int page = 1,
+        [Description("Entries per page, 1-100. Defaults to 20.")] int pageSize = 20) =>
+        ExecuteAsync(project, () => Endpoints.HandleListColumnExecutions(project, ticketId, services.GetRequiredService<ColumnExecutionService>(), page, pageSize));
 
     [McpServerTool(Name = "retry_column_execution", ReadOnly = false, Destructive = false, Idempotent = false)]
     [Description("Retry a column execution and signal the processing engine. May launch an agent.")]
@@ -333,21 +349,25 @@ public sealed class McpManagementTools(IServiceProvider services, ProjectService
         ExecuteAsync(project, () => Endpoints.HandleCancelColumnExecution(project, executionId, services.GetRequiredService<ColumnExecutionService>(), services.GetRequiredService<BoardUpdateNotifier>()));
 
     [McpServerTool(Name = "list_runs", ReadOnly = true, Destructive = false, Idempotent = true)]
-    [Description("List project agent runs with status and cost. Defaults to active runs; includeCompleted includes retained history. Filter by ticketId and bound results with limit (1-500, default 100).")]
+    [Description("List project agent runs with status and cost, with items and pagination. Defaults to active runs and 20 per page, pageSize 1-100; includeCompleted includes retained history. Filter by ticketId. limit is a legacy pageSize alias.")]
     public Task<JsonElement> ListRuns(
         [Description("Project slug from list_projects.")] string project,
         [Description("Include retained completed, stopped and failed runs.")] bool? includeCompleted = null,
         [Description("Optional ticket filter.")] int? ticketId = null,
-        [Description("Maximum results, between 1 and 500. Defaults to 100.")] int? limit = 100) =>
+        [Description("Legacy alias for pageSize, 1-100. Prefer pageSize.")] int? limit = null,
+        [Description("Page starting at 1.")] int page = 1,
+        [Description("Entries per page, 1-100. Defaults to 20.")] int pageSize = 20) =>
         ExecuteAsync(project, () => Task.FromResult(Endpoints.HandleListRuns(project,
-            services.GetRequiredService<AgentRunRegistry>(), includeCompleted, ticketId, limit ?? 100)));
+            services.GetRequiredService<AgentRunRegistry>(), includeCompleted, ticketId, limit, page, pageSize)));
 
     [McpServerTool(Name = "get_run", ReadOnly = true, Destructive = false, Idempotent = true)]
-    [Description("Read a run, token usage, cost and buffered log events.")]
+    [Description("Read run details, token usage and cost with 5 buffered log events by default (pageSize 1-100). eventsPage starts at 1 (newest), entries are chronological. eventsPagination gives totals/nextPage for retained buffered events only.")]
     public Task<JsonElement> GetRun(
         [Description("Project slug from list_projects.")] string project,
-        [Description("Agent run id from list_runs.")] string runId) =>
-        ExecuteAsync(project, () => Task.FromResult(Endpoints.HandleGetRun(project, runId, services.GetRequiredService<AgentRunRegistry>())));
+        [Description("Agent run id from list_runs.")] string runId,
+        [Description("Events page starting at 1 (newest).")] int eventsPage = 1,
+        [Description("Events per page, 1-100. Defaults to 5.")] int pageSize = 5) =>
+        ExecuteAsync(project, () => Task.FromResult(Endpoints.HandleGetRun(project, runId, services.GetRequiredService<AgentRunRegistry>(), eventsPage, pageSize)));
 
     [McpServerTool(Name = "steer_run", ReadOnly = false, Destructive = true, Idempotent = false)]
     [Description("Send instructions and optional images to an active agent run.")]
@@ -387,27 +407,33 @@ public sealed class McpManagementTools(IServiceProvider services, ProjectService
         ExecuteAsync(project, () => Task.FromResult(Endpoints.HandleListConcurrencyGroups(project, services.GetRequiredService<AgentRunRegistry>())));
 
     [McpServerTool(Name = "list_approval_requests", ReadOnly = true, Destructive = false, Idempotent = true)]
-    [Description("List project approval requests, optionally filtered by run, ticket or provider.")]
+    [Description("List newest project approval requests, optionally filtered by run, ticket or provider. Returns items and pagination, 10 per page by default (pageSize 1-100).")]
     public Task<JsonElement> ListApprovalRequests(
         [Description("Project slug from list_projects.")] string project,
         [Description("Agent run id from list_runs.")] string? runId = null,
         [Description("Optional ticket id filter.")] int? ticketId = null,
-        [Description("provider")] string? provider = null) =>
-        ExecuteAsync(project, () => Endpoints.HandleListApprovalRequests(project, runId, ticketId, provider, services.GetRequiredService<ApprovalRegistryService>()));
+        [Description("provider")] string? provider = null,
+        [Description("Page starting at 1.")] int page = 1,
+        [Description("Entries per page, 1-100. Defaults to 10.")] int pageSize = 10) =>
+        ExecuteAsync(project, () => Endpoints.HandleListApprovalRequests(project, runId, ticketId, provider, services.GetRequiredService<ApprovalRegistryService>(), page, pageSize));
 
     [McpServerTool(Name = "list_approval_decisions", ReadOnly = true, Destructive = false, Idempotent = true)]
-    [Description("List immutable approval decisions, optionally for one request.")]
+    [Description("List newest immutable approval decisions, optionally for one request. Returns items and pagination, 10 per page by default (pageSize 1-100).")]
     public Task<JsonElement> ListApprovalDecisions(
         [Description("Project slug from list_projects.")] string project,
-        [Description("Request id.")] string? requestId = null) =>
-        ExecuteAsync(project, () => Endpoints.HandleListApprovalDecisions(project, requestId, services.GetRequiredService<ApprovalRegistryService>()));
+        [Description("Request id.")] string? requestId = null,
+        [Description("Page starting at 1.")] int page = 1,
+        [Description("Entries per page, 1-100. Defaults to 10.")] int pageSize = 10) =>
+        ExecuteAsync(project, () => Endpoints.HandleListApprovalDecisions(project, requestId, services.GetRequiredService<ApprovalRegistryService>(), page, pageSize));
 
     [McpServerTool(Name = "list_approval_receipts", ReadOnly = true, Destructive = false, Idempotent = true)]
-    [Description("List approval enforcement receipts.")]
+    [Description("List newest approval enforcement receipts with items and pagination, 10 per page by default (pageSize 1-100).")]
     public Task<JsonElement> ListApprovalReceipts(
         [Description("Project slug from list_projects.")] string project,
-        [Description("Request id.")] string? requestId = null) =>
-        ExecuteAsync(project, () => Endpoints.HandleListApprovalReceipts(project, requestId, services.GetRequiredService<ApprovalRegistryService>()));
+        [Description("Request id.")] string? requestId = null,
+        [Description("Page starting at 1.")] int page = 1,
+        [Description("Entries per page, 1-100. Defaults to 10.")] int pageSize = 10) =>
+        ExecuteAsync(project, () => Endpoints.HandleListApprovalReceipts(project, requestId, services.GetRequiredService<ApprovalRegistryService>(), page, pageSize));
 
     [McpServerTool(Name = "decide_approval", ReadOnly = false, Destructive = true, Idempotent = false)]
     [Description("Record an allow or deny decision using the approval workflow. Requires explicit human authorization for the decision.")]

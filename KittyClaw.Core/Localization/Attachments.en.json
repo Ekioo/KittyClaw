@@ -1,5 +1,8 @@
 {
   "TicketAttachments": "Attachments",
   "TicketAttachmentReveal": "Open file location",
-  "TicketAttachmentRevealFailed": "The file location could not be opened."
+  "TicketAttachmentRevealFailed": "The file location could not be opened.",
+  "TicketImagePasteRejected": "Paste a PNG, JPEG, GIF, or WebP image up to 10 MiB.",
+  "TicketImageDraftStorageFailed": "The image could not be kept in the draft. Save the ticket before closing this editor.",
+  "TicketImageSaveFailed": "The pasted images could not be saved. Remove or paste them again and retry."
 }

@@ -106,7 +106,7 @@ public sealed class ApprovalRegistryService(ProjectService projects)
         return receipt;
     }
 
-    public async Task<IReadOnlyList<ApprovalRequestRecord>> QueryRequestsAsync(string projectSlug, ApprovalRegistryQuery query)
+    public async Task<IReadOnlyList<ApprovalRequestRecord>> QueryRequestsAsync(string projectSlug, ApprovalRegistryQuery query, PageRequest? pagination = null)
     {
         await using var connection = await OpenAsync(projectSlug);
         var conditions = new List<string> { "ProjectSlug=$project" };
@@ -116,6 +116,8 @@ public sealed class ApprovalRegistryService(ProjectService projects)
         if (query.Provider is not null) { conditions.Add("ProviderName=$provider"); parameters.Add(("$provider", query.Provider)); }
         var command = connection.CreateCommand();
         command.CommandText = $"SELECT RequestId FROM ApprovalRequests WHERE {string.Join(" AND ", conditions)} ORDER BY ObservedAt";
+        if (pagination is not null) command.CommandText += " DESC, RequestId DESC";
+        ApplyPagination(command, pagination);
         AddParameters(command, parameters.ToArray());
         var ids = new List<string>();
         await using var reader = await command.ExecuteReaderAsync();
@@ -125,11 +127,13 @@ public sealed class ApprovalRegistryService(ProjectService projects)
         return result;
     }
 
-    public async Task<IReadOnlyList<ApprovalDecisionRecord>> QueryDecisionsAsync(string projectSlug, string? requestId = null)
+    public async Task<IReadOnlyList<ApprovalDecisionRecord>> QueryDecisionsAsync(string projectSlug, string? requestId = null, PageRequest? pagination = null)
     {
         await using var connection = await OpenAsync(projectSlug);
         var command = connection.CreateCommand();
         command.CommandText = "SELECT DecisionId FROM ApprovalDecisions WHERE $requestId IS NULL OR RequestId=$requestId ORDER BY CreatedAt";
+        if (pagination is not null) command.CommandText += " DESC, DecisionId DESC";
+        ApplyPagination(command, pagination);
         command.Parameters.AddWithValue("$requestId", (object?)requestId ?? DBNull.Value);
         var ids = new List<string>();
         await using var reader = await command.ExecuteReaderAsync();
@@ -162,16 +166,54 @@ public sealed class ApprovalRegistryService(ProjectService projects)
         return id is null ? null : await ReadDecisionAsync(connection, null, id);
     }
 
-    public async Task<IReadOnlyList<ApprovalReceiptRecord>> QueryReceiptsAsync(string projectSlug, string? requestId = null)
+    public async Task<IReadOnlyList<ApprovalReceiptRecord>> QueryReceiptsAsync(string projectSlug, string? requestId = null, PageRequest? pagination = null)
     {
         await using var connection = await OpenAsync(projectSlug);
         var command = connection.CreateCommand();
         command.CommandText = "SELECT ReceiptId,DecisionId,RequestId,EnforcementPointId,AdapterVersion,EnforcementProfile,StartedAt,EndedAt,Outcome,RedactedEffectIdentity,PreviousHash,IntegrityHash FROM ApprovalReceipts WHERE $requestId IS NULL OR RequestId=$requestId ORDER BY Sequence";
+        if (pagination is not null) command.CommandText += " DESC";
+        ApplyPagination(command, pagination);
         command.Parameters.AddWithValue("$requestId", (object?)requestId ?? DBNull.Value);
         var result = new List<ApprovalReceiptRecord>();
         await using var reader = await command.ExecuteReaderAsync();
         while (await reader.ReadAsync()) result.Add(ReadReceipt(reader));
         return result;
+    }
+
+    public Task<PageResult<ApprovalRequestRecord>> QueryRequestsPageAsync(string projectSlug, ApprovalRegistryQuery query, PageRequest pagination) =>
+        ReadPageAsync(projectSlug, pagination,
+            "SELECT COUNT(*) FROM ApprovalRequests WHERE ProjectSlug=$project AND ($run IS NULL OR RunId=$run) AND ($ticket IS NULL OR TicketId=$ticket) AND ($provider IS NULL OR ProviderName=$provider)",
+            () => QueryRequestsAsync(projectSlug, query, pagination),
+            ("$project", projectSlug), ("$run", query.RunId), ("$ticket", query.TicketId), ("$provider", query.Provider));
+
+    public Task<PageResult<ApprovalDecisionRecord>> QueryDecisionsPageAsync(string projectSlug, string? requestId, PageRequest pagination) =>
+        ReadPageAsync(projectSlug, pagination,
+            "SELECT COUNT(*) FROM ApprovalDecisions WHERE $requestId IS NULL OR RequestId=$requestId",
+            () => QueryDecisionsAsync(projectSlug, requestId, pagination), ("$requestId", requestId));
+
+    public Task<PageResult<ApprovalReceiptRecord>> QueryReceiptsPageAsync(string projectSlug, string? requestId, PageRequest pagination) =>
+        ReadPageAsync(projectSlug, pagination,
+            "SELECT COUNT(*) FROM ApprovalReceipts WHERE $requestId IS NULL OR RequestId=$requestId",
+            () => QueryReceiptsAsync(projectSlug, requestId, pagination), ("$requestId", requestId));
+
+    private async Task<PageResult<T>> ReadPageAsync<T>(string projectSlug, PageRequest pagination, string countSql,
+        Func<Task<IReadOnlyList<T>>> readItems, params (string, object?)[] parameters)
+    {
+        pagination.Validate();
+        await using var connection = await OpenAsync(projectSlug);
+        await using var count = connection.CreateCommand();
+        count.CommandText = countSql;
+        AddParameters(count, parameters);
+        var total = Convert.ToInt32(await count.ExecuteScalarAsync());
+        return pagination.Result<T>(await readItems(), total);
+    }
+
+    private static void ApplyPagination(SqliteCommand command, PageRequest? pagination)
+    {
+        if (pagination is null) return;
+        pagination.Validate();
+        command.CommandText += " LIMIT $pageSize OFFSET $offset";
+        AddParameters(command, ("$pageSize", pagination.PageSize), ("$offset", pagination.Offset));
     }
 
     public async Task RecoverInterruptedAttemptsAsync(string projectSlug, DateTime recoveredAt)

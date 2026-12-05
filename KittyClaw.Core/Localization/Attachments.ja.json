@@ -1,5 +1,8 @@
 {
   "TicketAttachments": "添付ファイル",
   "TicketAttachmentReveal": "ファイルの保存場所を開く",
-  "TicketAttachmentRevealFailed": "ファイルの保存場所を開けませんでした。"
+  "TicketAttachmentRevealFailed": "ファイルの保存場所を開けませんでした。",
+  "TicketImagePasteRejected": "10 MiB 以下の PNG、JPEG、GIF、WebP 画像を貼り付けてください。",
+  "TicketImageDraftStorageFailed": "画像を下書きに保存できませんでした。このエディターを閉じる前にチケットを保存してください。",
+  "TicketImageSaveFailed": "貼り付けた画像を保存できませんでした。画像を削除するか貼り付け直してから、もう一度お試しください。"
 }

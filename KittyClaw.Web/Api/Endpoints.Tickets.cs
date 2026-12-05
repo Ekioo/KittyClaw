@@ -14,10 +14,13 @@ public static partial class Endpoints
             .WithSummary("Focus a ticket card in connected kanban views of this project without opening its detail panel.")
             .Produces<TicketFocusResponse>()
             .ProducesProblem(StatusCodes.Status404NotFound);
-        api.MapGet("/projects/{slug}/tickets", async (string slug, string? status, TicketPriority? priority, string? assignedTo, string? createdBy, string? search, int? parentId, TicketService ts) =>
-            Results.Ok(await ts.ListTicketsAsync(slug, status, priority, assignedTo, createdBy, search, parentId)))
+        api.MapGet("/projects/{slug}/tickets", async (string slug, string? status, TicketPriority? priority, string? assignedTo, string? createdBy, string? search, int? parentId, TicketService ts,
+            int page = 1, int pageSize = 20) =>
+            Results.Ok(await ts.ListTicketsPageAsync(slug, new(page, pageSize), status, priority, assignedTo, createdBy, search, parentId)))
             .WithTags("Tickets")
-            .Produces<List<TicketSummary>>();
+            .WithSummary("List ticket summaries in board order. Returns items and pagination; page starts at 1, pageSize defaults to 20 (1-100).")
+            .AddEndpointFilter<PaginationValidationFilter>()
+            .Produces<PageResult<TicketSummary>>().Produces(StatusCodes.Status400BadRequest);
 
         api.MapPost("/projects/{slug}/tickets", HandleCreateTicket).WithTags("Tickets")
         .WithSummary("Create a ticket; set focus=true to reveal its card in connected project kanban views without opening the detail panel.")
@@ -30,12 +33,19 @@ public static partial class Endpoints
         .ProducesProblem(StatusCodes.Status404NotFound)
         .ProducesProblem(StatusCodes.Status409Conflict);
 
-        api.MapGet("/projects/{slug}/tickets/{id:int}", async (string slug, int id, TicketService ts) =>
+        api.MapGet("/projects/{slug}/tickets/{id:int}", async (string slug, int id, TicketService ts,
+            int commentsPage = 1, int activitiesPage = 1, int pageSize = TicketHistoryPageRequest.DefaultPageSize) =>
         {
-            var ticket = await ts.GetTicketAsync(slug, id);
-            return ticket is null ? Results.NotFound() : Results.Ok(ticket);
+            try
+            {
+                var ticket = await ts.GetTicketPageAsync(slug, id, new(commentsPage, activitiesPage, pageSize));
+                return ticket is null ? Results.NotFound() : Results.Ok(ticket);
+            }
+            catch (ArgumentOutOfRangeException ex) { return Results.BadRequest(new { error = ex.Message }); }
         }).WithTags("Tickets")
+        .WithSummary("Read a ticket with paginated comments and activities: pageSize defaults to 5 (1-50), commentsPage and activitiesPage to 1 (newest page). Entries within each page are chronological. Pagination metadata includes totals and nextPage. Invalid sizes or pages return 400.")
         .Produces<Ticket>()
+        .ProducesProblem(StatusCodes.Status400BadRequest)
         .ProducesProblem(StatusCodes.Status404NotFound);
 
         api.MapPost("/projects/{slug}/tickets/{id:int}/transfer", HandleTransferTicket).WithTags("Tickets")
@@ -125,19 +135,15 @@ public static partial class Endpoints
         .ProducesProblem(StatusCodes.Status404NotFound);
 
         // Activity
-        api.MapGet("/projects/{slug}/tickets/{id:int}/activity", async (string slug, int id, TicketService ts) =>
+        api.MapGet("/projects/{slug}/tickets/{id:int}/activity", async (string slug, int id, TicketService ts,
+            int page = 1, int pageSize = 5) =>
         {
-            var ticket = await ts.GetTicketAsync(slug, id);
-            if (ticket is null) return Results.NotFound();
-            var timeline = ticket.Comments
-                .Select(c => new { at = c.CreatedAt, author = c.Author, type = "comment", text = c.Content, id = (int?)c.Id })
-                .Cast<object>()
-                .Concat(ticket.Activities
-                    .Select(a => new { at = a.CreatedAt, author = a.Author, type = "event", text = a.Text, id = (int?)null })
-                    .Cast<object>())
-                .OrderBy(x => ((dynamic)x).at);
-            return Results.Ok(timeline);
-        }).WithTags("Activity");
+            var timeline = await ts.GetTimelinePageAsync(slug, id, new(page, pageSize));
+            return timeline is null ? Results.NotFound() : Results.Ok(timeline);
+        }).WithTags("Activity")
+        .WithSummary("Read the merged ticket timeline, 5 entries by default (pageSize 1-100). Page 1 is newest; entries within each page are chronological. Returns items and pagination.")
+        .AddEndpointFilter<PaginationValidationFilter>()
+        .Produces<PageResult<TicketTimelineEntry>>().Produces(StatusCodes.Status400BadRequest).Produces(StatusCodes.Status404NotFound);
     }
 
     internal static async Task<IResult> HandleCreateTicket(string slug, CreateTicketRequest req, TicketService ts,

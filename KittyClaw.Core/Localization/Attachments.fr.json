@@ -1,5 +1,8 @@
 {
   "TicketAttachments": "Pièces jointes",
   "TicketAttachmentReveal": "Ouvrir l’emplacement du fichier",
-  "TicketAttachmentRevealFailed": "Impossible d’ouvrir l’emplacement du fichier."
+  "TicketAttachmentRevealFailed": "Impossible d’ouvrir l’emplacement du fichier.",
+  "TicketImagePasteRejected": "Collez une image PNG, JPEG, GIF ou WebP de 10 Mio maximum.",
+  "TicketImageDraftStorageFailed": "Impossible de conserver l’image dans le brouillon. Enregistrez le ticket avant de fermer l’éditeur.",
+  "TicketImageSaveFailed": "Impossible d’enregistrer les images collées. Retirez-les ou collez-les à nouveau, puis réessayez."
 }

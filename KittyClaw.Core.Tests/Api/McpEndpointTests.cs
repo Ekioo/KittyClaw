@@ -94,6 +94,41 @@ public sealed partial class McpEndpointTests : IClassFixture<McpEndpointTests.Ap
     }
 
     [Fact]
+    public async Task InsertTicketImage_writes_a_ticket_attachment_and_a_markdown_image()
+    {
+        using var project = await _http.PostAsJsonAsync("/api/projects",
+            new CreateProjectRequest("mcp-image-" + Guid.NewGuid().ToString("N")));
+        project.EnsureSuccessStatusCode();
+        var slug = (await project.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("slug").GetString()!;
+        var path = $"/api/projects/{slug}/tickets";
+        using var created = await _http.PostAsJsonAsync(path, new CreateTicketRequest("Image over MCP", "owner", "Todo"));
+        created.EnsureSuccessStatusCode();
+        var id = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+        var client = await ConnectAsync();
+        var arguments = new Dictionary<string, object?>
+        {
+            ["project"] = slug, ["id"] = id, ["fileName"] = "screenshot.png",
+            ["idempotencyKey"] = "paste-1", ["contentBase64"] = "invalid!"
+        };
+        Assert.True((await client.CallToolAsync("insert_ticket_image", arguments)).IsError);
+        arguments["contentBase64"] = TicketAttachmentHttpTests.SamplePng;
+        var result = await client.CallToolAsync("insert_ticket_image", arguments);
+        Assert.NotEqual(true, result.IsError);
+        var attachment = JsonSerializer.Deserialize<TicketAttachmentResponse>(
+            Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text, McpTools.SerializerOptions)!;
+        var replay = await client.CallToolAsync("insert_ticket_image", arguments);
+        Assert.NotEqual(true, replay.IsError);
+        var replayedAttachment = JsonSerializer.Deserialize<TicketAttachmentResponse>(
+            Assert.IsType<TextContentBlock>(Assert.Single(replay.Content)).Text, McpTools.SerializerOptions);
+        Assert.Equal(attachment, replayedAttachment);
+        var ticket = await _http.GetFromJsonAsync<JsonElement>($"{path}/{id}");
+        Assert.Equal(attachment.Markdown, ticket.GetProperty("description").GetString());
+        Assert.Empty(ticket.GetProperty("comments").EnumerateArray());
+        Assert.Equal(Convert.FromBase64String(TicketAttachmentHttpTests.SamplePng),
+            await _http.GetByteArrayAsync(attachment.PreviewUrl));
+    }
+
+    [Fact]
     public async Task CallTool_CreateThenMove_RoundTripsThroughTheBoard()
     {
         var create = await _http.PostAsJsonAsync("/api/projects",

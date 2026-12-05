@@ -157,3 +157,9 @@ Added Codex GPT-6.2 Astra and Sol without changing existing selections. Standard
 Mistral Large 4 (mistral-large-4 and mistral-large-4-0) uses standard USD rates per million tokens: 0.70 input, 2.10 output and 0.07 cache reads. Separately reported cache writes use the uncached input rate. Source: https://docs.mistral.ai/inference/pricing
 
 Medium 3.5 and Devstral retain historical prices; they are absent from the current rate table. The moving mistral-vibe-cli-latest alias is now unpriced rather than assuming it still resolves to Medium 3.5. Vibe now defaults to Large 4; existing explicitly selected models are preserved.
+
+## GLM 5.3 verification (2026-12-04)
+
+The existing Mistral Vibe catalog entry zai-glm-5-3 now has an estimate: USD per million tokens of 1.40 input, 4.40 output and 0.14 cache reads. Separately reported cache writes follow the existing Mistral convention of using the uncached input rate. Source: https://docs.mistral.ai/inference/pricing
+
+GLM 5.4 was announced on Mistral Cloud on December 2 with the same rates, but availability in the Vibe hosted catalog has not been verified, so it is not added to the selector. Source: https://mistral.ai/news/glm-5-4/

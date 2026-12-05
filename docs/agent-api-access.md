@@ -56,7 +56,7 @@ are accepted. Redirects must not be followed when sending device codes or tokens
 ## Permissions
 
 Every grant is bound to one account installation and the selected project slugs.
-The owner chooses 1 hour (default), 8 hours, 1 day or 7 days, and these rights:
+The owner chooses 1 hour (default), 8 hours, 1 day, 7 days or 1 year (365 days), and these rights:
 
 | Scope | Allowed operations |
 | --- | --- |
@@ -105,3 +105,7 @@ Rollout requires applying account migration `0004_agent_access.sql`, deploying t
 account Worker, and installing/restarting the new KittyClaw build. A source change
 alone does not update an already installed desktop binary. No new service secret
 or Cloudflare permission is required.
+
+Approved agents appear immediately in the portal, including while waiting for
+token retrieval. The same revocation action cancels an unredeemed approval or
+revokes its issued token. A one-year grant remains revocable at any time.

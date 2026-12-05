@@ -1,8 +1,9 @@
 # Ticket attachments
 
 The REST API can attach any nonempty file up to 100 MiB to an existing ticket.
-Files are stored as opaque downloads, including HTML and SVG; they are never
-served inline or from the public static uploads directory.
+Ticket attachments live in private attachment storage. The download route
+serves original bytes as an opaque file. Raster images added to a description
+also have a project-scoped preview URL for Markdown.
 
 ## API
 
@@ -58,6 +59,45 @@ Without the header each POST creates a new attachment, for backward compatibilit
   return 400. Oversized files or request bodies return 413. Unknown tickets,
   projects or attachment IDs return 404.
 
+## Images in descriptions
+
+For REST clients, send the same multipart fields with `?inline=true`:
+
+```sh
+curl --fail-with-body \
+  -H "Authorization: Bearer $KITTYCLAW_TOKEN" \
+  -H "Idempotency-Key: screenshot-42-1" \
+  -F "author=my-agent" \
+  -F "file=@./screenshot.png" \
+  "https://ekioo.kittyclaw.dev/api/projects/my-project/tickets/42/attachments?inline=true"
+```
+
+For MCP clients, call `insert_ticket_image` with `project`, ticket `id`,
+`fileName`, and `contentBase64` (standard base64 of the file bytes). Optional
+`author` defaults to `owner`. Reuse `idempotencyKey` for retries.
+
+Both operations accept PNG, JPEG, GIF and WebP files up to 10 MiB. They store
+the file as an attachment and append a Markdown image to the description in
+one operation. The description shows the image itself. The attachment is
+available for download in the attachment list below the description.
+
+The response adds `previewUrl` and `markdown` to the attachment metadata.
+Use the returned `markdown` anywhere in the description to position the
+image, for example `![Screenshot](/api/projects/my-project/tickets/42/attachments/0123456789abcdef0123456789abcdef/preview)`.
+Update the description with `PATCH /api/projects/{slug}/tickets/{id}` or
+`update_ticket` to move the inserted image. The preview requires the same
+project access as the original download. Deleting the attachment removes its
+generated Markdown and makes its preview unavailable.
+
+Pasting an image into a ticket description inserts a Markdown reference at the
+caret. Saving creates the image attachment and resolves the reference in the same
+operation. The new-ticket form keeps pasted files in its browser draft so they
+can be recovered when reopening the form. Discarding an edit to an existing
+description leaves the ticket and its attachments unchanged.
+
+Existing Markdown such as `![](/uploads/<id>.png)` continues to display.
+The comment editor uses `POST /api/images` to obtain those shared-storage URLs.
+
 ## Access
 
 [Agent API grants](./agent-api-access.md) require `tickets:write` on the selected
@@ -80,7 +120,7 @@ processes sharing the data directory. An uncertain database commit retains bytes
 for later reconciliation instead of risking deletion of a committed file.
 
 Transfers move attachment metadata in the same cross-database transaction as the
-ticket and rewrite discussion download links to the destination project. Blob IDs
+ticket and rewrite attachment links in the discussion and description. Blob IDs
 and bytes remain stable. Ticket deletion removes metadata through the database
 foreign key. `TicketAttachmentCleanupService` scans 30 seconds after startup and
 hourly thereafter. Unreferenced blobs and crash-leftover `.part` files are removed

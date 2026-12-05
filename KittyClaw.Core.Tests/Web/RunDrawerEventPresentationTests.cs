@@ -84,10 +84,12 @@ public class RunDrawerEventPresentationTests
         var source = File.ReadAllText(Path.Combine(
             RepoRoot(), "KittyClaw.Web", "Components", "ChatDrawer.razor"));
 
-        Assert.Contains("if (m.Role == \"error\") AddErrorMessage(m.Text);", source);
+        Assert.Contains("case \"error\":", source);
+        Assert.Contains("AppendDiagnosticMessage(messages, row.Role, row.Text, at);", source);
         Assert.Contains("else if (kind == \"error\")", source);
         Assert.Contains("AddErrorMessage(text);", source);
         Assert.Contains("AddDiagnosticMessage(\"error\", text);", source);
+        Assert.Contains("AppendDiagnosticMessage(_messages, role, text, DateTime.UtcNow);", source);
         Assert.Contains("RunDrawerEventPresentation.Sanitize(text)", source);
         Assert.Contains("previous.Role == role", source);
     }

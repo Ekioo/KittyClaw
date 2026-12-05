@@ -171,7 +171,9 @@ internal sealed class IsolatedBenchmarks : IDisposable
                 throw new InvalidDataException("Complex ticket relationships changed.");
         }));
         AddGet($"api.complex-board/{size}", $"/api/projects/{project.Slug}/tickets", root =>
-            root.GetArrayLength() == size && root.EnumerateArray().Count(t => t.GetProperty("subTickets").GetArrayLength() == 4) == size / 5);
+            root.GetProperty("pagination").GetProperty("totalCount").GetInt32() == size
+            && root.GetProperty("items").GetArrayLength() == Math.Min(size, 20)
+            && root.GetProperty("items").EnumerateArray().Count(t => t.GetProperty("subTickets").GetArrayLength() == 4) == Math.Min(size, 20) / 5);
         AddGet($"api.complex-detail/{size}", $"/api/projects/{project.Slug}/tickets/{parent.Id}", root =>
             root.GetProperty("subTickets").GetArrayLength() == 4 && root.GetProperty("blockedBy").GetArrayLength() == 1
             && root.GetProperty("comments").GetArrayLength() == 5 && root.GetProperty("labels").GetArrayLength() == 3);

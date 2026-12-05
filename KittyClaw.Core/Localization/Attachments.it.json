@@ -1,5 +1,8 @@
 {
   "TicketAttachments": "Allegati",
   "TicketAttachmentReveal": "Apri percorso del file",
-  "TicketAttachmentRevealFailed": "Impossibile aprire il percorso del file."
+  "TicketAttachmentRevealFailed": "Impossibile aprire il percorso del file.",
+  "TicketImagePasteRejected": "Incolla un'immagine PNG, JPEG, GIF o WebP fino a 10 MiB.",
+  "TicketImageDraftStorageFailed": "Impossibile conservare l'immagine nella bozza. Salva il ticket prima di chiudere questo editor.",
+  "TicketImageSaveFailed": "Impossibile salvare le immagini incollate. Rimuovile o incollale di nuovo, quindi riprova."
 }

@@ -31,6 +31,19 @@ public static class AgentContextFiles
         return fullPath;
     }
 
+    /// <summary>Finds host-owned context files without traversing workspace-controlled links.</summary>
+    internal static IEnumerable<string> EnumerateFiles(string workspace, string directory, string pattern)
+    {
+        var options = new EnumerationOptions
+        {
+            RecurseSubdirectories = true,
+            AttributesToSkip = FileAttributes.ReparsePoint,
+            IgnoreInaccessible = false,
+        };
+        foreach (var path in Directory.EnumerateFiles(RequirePath(workspace, directory), pattern, options))
+            yield return RequirePath(workspace, path);
+    }
+
     public static async Task<string?> ReadOptionalTextAsync(
         string workspace, string path, CancellationToken cancellationToken = default)
     {

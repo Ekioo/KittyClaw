@@ -162,6 +162,7 @@ builder.Services.AddSingleton<ColumnExecutionService>();
 builder.Services.AddSingleton<ColumnMemoryCapitalizationService>();
 builder.Services.AddSingleton<MemberService>();
 builder.Services.AddSingleton<ChatService>();
+builder.Services.AddSingleton<KittyClaw.Web.Services.ChatConversationLookup>();
 builder.Services.AddSingleton<ApprovalRegistryService>();
 builder.Services.AddSingleton<ApprovalWorkflowService>();
 builder.Services.AddSingleton<RuntimeBoundaryEnforcementService>();
@@ -255,6 +256,9 @@ builder.Services.AddSingleton<ProjectUpdateReviewService>();
 builder.Services.AddHostedService<ProjectUpdateReviewEngine>();
 builder.Services.AddSingleton<KittyClaw.Web.Services.AgentRunsState>();
 builder.Services.AddHttpClient();
+builder.Services.AddHttpClient(nameof(KittyClaw.Web.Services.ConversationModelCatalog));
+builder.Services.AddSingleton<KittyClaw.Web.Services.ConversationModelCatalog>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<KittyClaw.Web.Services.ConversationModelCatalog>());
 builder.Services.AddHttpClient("KittyClawLocal", (sp, http) =>
 {
     var server = sp.GetRequiredService<Microsoft.AspNetCore.Hosting.Server.IServer>();

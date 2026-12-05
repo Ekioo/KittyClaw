@@ -1,9 +1,72 @@
 # REST API
 
+## List and log pagination
+
+The following reads always return bounded pages. Numbered lists return
+`{ items, pagination }`, where `pagination` contains `page`, `pageSize`,
+`totalCount`, `totalPages`, `hasMore` and nullable `nextPage`. This replaces the
+previous bare-array responses. Filters apply before counting and paging.
+
+| Route below `/api/projects/{slug}` | Default size | Ordering |
+|---|---:|---|
+| `/tickets` | 20 | Board order, creation date, then ID |
+| `/tickets/{id}/activity` | 5 | Newest page, chronological within each page |
+| `/runs` | 20 | Newest start first, then run ID |
+| `/column-executions` | 20 | Newest claim first, then execution ID |
+| `/approvals/requests` | 10 | Newest observation first, then request ID |
+| `/approvals/decisions` | 10 | Newest creation first, then decision ID |
+| `/approvals/receipts` | 10 | Newest sequence first |
+
+Use `page` (starting at 1) and `pageSize` (1-100). Invalid sizes, pages below 1
+and offsets exceeding a 32-bit integer return 400. Pages beyond the end return
+empty `items` with accurate totals. There is no unlimited option. For example,
+`GET /api/projects/demo/tickets?status=Todo&page=2&pageSize=20`.
+Numbered pages reflect current data; insertions and transitions can shift them.
+
+`GET .../runs/{runId}` keeps its run-detail shape and returns 5 `events` by
+default. Pass `eventsPage` (starting at 1) and `pageSize` (1-100).
+`eventsPagination` provides the same metadata as numbered lists. Page 1 contains
+the newest events, in chronological order. Pagination covers only the retained
+buffer (up to 500 events), and does not restore events already discarded. The
+SSE stream keeps its existing behavior.
+
+`GET .../chat/messages?target=...` returns 5 messages by default, using cursor
+pagination: `{ items, pageSize, hasMore, nextBeforeId }`. Pass
+`beforeId=nextBeforeId` to load older messages, and optionally `pageSize` (1-100).
+The first page contains the newest messages, in chronological order. Positive
+message-ID cursors remain stable when new messages arrive. Empty histories return
+empty `items` and `nextBeforeId: null`; nonpositive cursors return 400.
+
+Internal UI/service reads retain their existing behavior. MCP tools use the
+same defaults, bounds and response envelopes as their REST equivalents.
+
+## Ticket history pagination
+
+`GET /api/projects/{slug}/tickets/{id}` always paginates `comments` and `activities`.
+It returns 5 entries per collection by default. Query parameters `commentsPage`
+and `activitiesPage` start at 1 and select pages independently. `pageSize` applies
+to both collections and must be between 1 and 50; there is no unlimited option.
+Invalid sizes, pages below 1 or offsets exceeding a 32-bit integer return 400.
+For example: `GET /api/projects/demo/tickets/42?commentsPage=2&activitiesPage=1&pageSize=5`.
+
+Page 1 contains the newest entries. Higher pages contain older entries; entries
+within a page remain chronological, with IDs breaking timestamp ties. All ticket
+activities, including JEV entries, are available through pagination.
+`commentsPagination` and `activitiesPagination` each expose `page`, `pageSize`,
+`totalCount`, `totalPages`, `hasMore` and nullable `nextPage`. Pages beyond the end
+return an empty collection. `hasMoreComments` mirrors `commentsPagination.hasMore`.
+Page offsets reflect the current history; new entries can shift later pages.
+
+Other ticket fields keep their existing shape. Internal UI/service reads retain
+their existing loading behavior. Write responses are unchanged.
+
 [Ticket attachments](./ticket-attachments.md) use multipart
 `POST /api/projects/{slug}/tickets/{id}/attachments` (`file` and `author`).
 The response is HTTP 201 with attachment metadata and a download URL.
 Matching GET routes list and download files up to 100 MiB.
+Use `?inline=true` to append an image attachment to a ticket description.
+The response includes its Markdown and preview URL. See
+[images in descriptions](./ticket-attachments.md#images-in-descriptions).
 
 Parent association (`PUT /api/projects/{slug}/tickets/{id}/parent`) accepts
 `{"parentId":123,"focus":true}` to highlight the associated card in that parent's
@@ -82,7 +145,7 @@ Exposes the project, ticket, comment, member, label, column, and workflow data o
   files opened directly as documents. Generated SVG scripts cannot execute in
   the application origin.
 
-- `GET /api/projects/{slug}/runs` accepts `includeCompleted`, `ticketId`, and `limit` (1-500 when specified; MCP defaults to 100); it returns active runs by default and retained terminal runs when requested.
+- `GET /api/projects/{slug}/runs` accepts `includeCompleted`, `ticketId`, `page` and `pageSize` (default 20, 1-100). It returns active runs by default and retained terminal runs when requested. `limit` remains a legacy page-size alias (1-100); omit `pageSize` when using it.
 
 ## Conventions
 - Comment creation returns HTTP `201` with the created `Comment` and a `Location` header; invalid content returns `400`, and a missing ticket returns `404`. Clients must treat `201` as success and reconcile an uncertain write before retrying it.
@@ -90,7 +153,7 @@ Exposes the project, ticket, comment, member, label, column, and workflow data o
 - Ticket statuses must match an existing column name in the project — fetch columns before moving tickets.
 - Cross-project ticket reference syntax in comments: `#id` (same project) and `#{slug}:{id}` (other project).
 - Ticket endpoints declare typed response schemas via `.Produces<T>()` and `.ProducesProblem()`. The OpenAPI spec at `/openapi/v1.json` includes full response types and error codes (400, 404) for all ticket CRUD operations. `GET /api/docs` renders these schemas with accurate example values (e.g. `"author": "owner"` is shown in every mutating request body).
-- `GET /api/projects/{slug}/tickets` returns `TicketSummary[]` (a lighter projection), while individual ticket endpoints return the full `Ticket` type.
+- `GET /api/projects/{slug}/tickets` returns ticket summaries in `{ items, pagination }`, while individual ticket endpoints return the `Ticket` type with paginated history.
 - Cross-project transfers preflight identifiers and project-specific mappings. A conflict returns a validation error without mutating either database.
 
 ## Member deletion

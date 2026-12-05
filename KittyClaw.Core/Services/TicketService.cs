@@ -339,7 +339,20 @@ public class TicketService
             await d.Database.ExecuteSqlRawAsync("CREATE INDEX IF NOT EXISTS IX_Comments_TicketId ON Comments(TicketId)");
         });
 
-    public async Task<List<TicketSummary>> ListTicketsAsync(string projectSlug, string? statusFilter = null, TicketPriority? priorityFilter = null, string? assignedTo = null, string? createdBy = null, string? search = null, int? parentId = null)
+    public async Task<List<TicketSummary>> ListTicketsAsync(string projectSlug, string? statusFilter = null, TicketPriority? priorityFilter = null, string? assignedTo = null, string? createdBy = null, string? search = null, int? parentId = null) =>
+        (await LoadTicketsAsync(projectSlug, statusFilter, priorityFilter, assignedTo, createdBy, search, parentId)).Items.ToList();
+
+    public Task<PageResult<TicketSummary>> ListTicketsPageAsync(string projectSlug, PageRequest pagination,
+        string? statusFilter = null, TicketPriority? priorityFilter = null, string? assignedTo = null,
+        string? createdBy = null, string? search = null, int? parentId = null)
+    {
+        pagination.Validate();
+        return LoadTicketsAsync(projectSlug, statusFilter, priorityFilter, assignedTo, createdBy, search, parentId, pagination);
+    }
+
+    private async Task<PageResult<TicketSummary>> LoadTicketsAsync(string projectSlug, string? statusFilter,
+        TicketPriority? priorityFilter, string? assignedTo, string? createdBy, string? search, int? parentId,
+        PageRequest? pagination = null)
     {
         await using var db = _projectService.GetProjectDb(projectSlug);
         await EnsureActivityTableAsync(db);
@@ -365,8 +378,10 @@ public class TicketService
         if (search is not null)
             query = query.Where(t => t.Title.Contains(search) || t.Description.Contains(search) || t.Comments.Any(c => c.Content.Contains(search)));
 
+        var totalCount = pagination is null ? 0 : await query.CountAsync();
+        query = query.OrderBy(t => t.SortOrder).ThenBy(t => t.CreatedAt).ThenBy(t => t.Id);
+        if (pagination is not null) query = query.Skip(pagination.Offset).Take(pagination.PageSize);
         var allTickets = await query
-            .OrderBy(t => t.SortOrder).ThenBy(t => t.CreatedAt)
             .Select(t => new TicketSummary(
                 t.Id, t.Title, t.Description, t.Status, t.Priority, t.SortOrder,
                 t.AssignedTo, t.CreatedBy, t.CreatedAt, t.UpdatedAt,
@@ -428,12 +443,32 @@ public class TicketService
                 .ToDictionaryAsync(x => x.BlockedId, x => x.Count)
             : [];
 
-        return allTickets.Select(t =>
+        var items = allTickets.Select(t =>
         {
             var subs = subsByParent.TryGetValue(t.Id, out var s) ? s : t.SubTickets;
             var blockerCount = unresolvedCounts.TryGetValue(t.Id, out var c) ? c : 0;
             return t with { SubTickets = subs, UnresolvedBlockerCount = blockerCount };
         }).ToList();
+        return (pagination ?? new PageRequest()).Result<TicketSummary>(items, pagination is null ? items.Count : totalCount);
+    }
+
+    public async Task<PageResult<TicketTimelineEntry>?> GetTimelinePageAsync(string projectSlug, int ticketId, PageRequest pagination)
+    {
+        pagination.Validate();
+        await using var db = _projectService.GetProjectDb(projectSlug);
+        await EnsureActivityTableAsync(db);
+        if (!await db.Tickets.AnyAsync(t => t.Id == ticketId)) return null;
+        var comments = db.Comments.Where(c => c.TicketId == ticketId)
+            .Select(c => new { At = c.CreatedAt, c.Author, Type = "comment", Text = c.Content, c.Id });
+        var activities = db.Set<ActivityEntry>().Where(a => a.TicketId == ticketId)
+            .Select(a => new { At = a.CreatedAt, a.Author, Type = "event", a.Text, a.Id });
+        var query = comments.Concat(activities);
+        var totalCount = await query.CountAsync();
+        var rows = await query.OrderByDescending(e => e.At).ThenByDescending(e => e.Type).ThenByDescending(e => e.Id)
+            .Skip(pagination.Offset).Take(pagination.PageSize).ToListAsync();
+        rows.Reverse();
+        return pagination.Result<TicketTimelineEntry>(rows.Select(e =>
+            new TicketTimelineEntry(e.At, e.Author, e.Type, e.Text, e.Type == "comment" ? e.Id : null)).ToList(), totalCount);
     }
 
     /// <summary>
@@ -454,7 +489,18 @@ public class TicketService
             ticket.ColumnId.HasValue && ownerActionColumnIds.Contains(ticket.ColumnId.Value));
     }
 
-    public async Task<Ticket?> GetTicketAsync(string projectSlug, int ticketId, int? commentLimit = null, int? activityLimit = null)
+    public Task<Ticket?> GetTicketAsync(string projectSlug, int ticketId, int? commentLimit = null, int? activityLimit = null) =>
+        LoadTicketAsync(projectSlug, ticketId, commentLimit, activityLimit);
+
+    public Task<Ticket?> GetTicketPageAsync(string projectSlug, int ticketId, TicketHistoryPageRequest? pagination = null)
+    {
+        pagination ??= new TicketHistoryPageRequest();
+        pagination.Validate();
+        return LoadTicketAsync(projectSlug, ticketId, pagination.PageSize, pagination.PageSize, pagination);
+    }
+
+    private async Task<Ticket?> LoadTicketAsync(string projectSlug, int ticketId, int? commentLimit, int? activityLimit,
+        TicketHistoryPageRequest? pagination = null)
     {
         await using var db = _projectService.GetProjectDb(projectSlug);
         await EnsureActivityTableAsync(db);
@@ -464,20 +510,36 @@ public class TicketService
         await EnsureScheduleColumnsAsync(db);
         await EnsureAgentUsageColumnsAsync(db);
         await EnsureTicketDependenciesTableAsync(db);
+        var commentOffset = pagination is null ? 0 : (pagination.CommentsPage - 1) * pagination.PageSize;
+        var activityOffset = pagination is null ? 0 : (pagination.ActivitiesPage - 1) * pagination.PageSize;
+        var includeJevActivities = pagination is not null || !activityLimit.HasValue;
         var ticket = await db.Tickets
             // Avoid multiplying comments × activities × labels for history-heavy tickets.
             .AsSplitQuery()
-            .Include(t => t.Comments.OrderByDescending(c => c.CreatedAt).ThenByDescending(c => c.Id).Take(commentLimit ?? int.MaxValue))
+            .Include(t => t.Comments.OrderByDescending(c => c.CreatedAt).ThenByDescending(c => c.Id)
+                .Skip(commentOffset).Take(commentLimit ?? int.MaxValue))
             .Include(t => t.Activities
-                .Where(a => !activityLimit.HasValue || (!a.Text.StartsWith("JEV proposal ") && !a.Text.StartsWith("Automatic routing. JEV proposal ") && !a.Text.StartsWith("JEV acceptance ") && !a.Text.StartsWith("JEV profile ")))
-                .OrderByDescending(a => a.CreatedAt).ThenByDescending(a => a.Id).Take(activityLimit ?? int.MaxValue))
+                .Where(a => includeJevActivities || (!a.Text.StartsWith("JEV proposal ") && !a.Text.StartsWith("Automatic routing. JEV proposal ") && !a.Text.StartsWith("JEV acceptance ") && !a.Text.StartsWith("JEV profile ")))
+                .OrderByDescending(a => a.CreatedAt).ThenByDescending(a => a.Id)
+                .Skip(activityOffset).Take(activityLimit ?? int.MaxValue))
             .Include(t => t.Labels)
             .FirstOrDefaultAsync(t => t.Id == ticketId);
         if (ticket is null) return null;
         ticket.Activities = ticket.Activities.OrderBy(a => a.CreatedAt).ThenBy(a => a.Id).ToList();
         ticket.Comments = ticket.Comments.OrderBy(c => c.CreatedAt).ThenBy(c => c.Id).ToList();
-        ticket.HasMoreComments = commentLimit.HasValue &&
-            await db.Comments.CountAsync(c => c.TicketId == ticketId) > ticket.Comments.Count;
+        if (pagination is not null)
+        {
+            ticket.CommentsPagination = new TicketHistoryPage(pagination.CommentsPage, pagination.PageSize,
+                await db.Comments.CountAsync(c => c.TicketId == ticketId));
+            ticket.ActivitiesPagination = new TicketHistoryPage(pagination.ActivitiesPage, pagination.PageSize,
+                await db.Set<ActivityEntry>().CountAsync(a => a.TicketId == ticketId));
+            ticket.HasMoreComments = ticket.CommentsPagination.HasMore;
+        }
+        else
+        {
+            ticket.HasMoreComments = commentLimit.HasValue &&
+                await db.Comments.CountAsync(c => c.TicketId == ticketId) > ticket.Comments.Count;
+        }
         ticket.SubTickets = await db.Tickets
             .Where(t => t.ParentId == ticketId)
             .OrderBy(t => t.SortOrder).ThenBy(t => t.CreatedAt)
@@ -703,11 +765,14 @@ public class TicketService
         string status = "Backlog", List<int>? labelIds = null,
         TicketPriority priority = TicketPriority.NiceToHave, string? assignedTo = null,
         int? parentId = null, int? pipelineId = null, int? columnId = null,
-        bool blocksParent = true, List<string>? acceptanceCriteria = null)
+        bool blocksParent = true, List<string>? acceptanceCriteria = null, IReadOnlyList<TicketDescriptionImage>? descriptionImages = null)
     {
         if (string.IsNullOrWhiteSpace(createdBy))
             throw new InvalidOperationException("Le champ 'createdBy' est requis.");
         foreach (var text in acceptanceCriteria ?? []) ValidateAcceptanceCriterion(new(text));
+        await using var images = descriptionImages is { Count: > 0 }
+            ? await new TicketAttachmentService(_projectService).PrepareDescriptionAsync(description, descriptionImages, createdBy)
+            : null;
         var creationGate = _creationGates.GetOrAdd(projectSlug, _ => new SemaphoreSlim(1, 1));
         await creationGate.WaitAsync();
         try
@@ -719,6 +784,7 @@ public class TicketService
         await EnsureLabelTablesAsync(db);
         await EnsureAssignedToColumnAsync(db);
         await EnsureParentIdColumnAsync(db);
+        if (images is not null) await TicketAttachmentService.EnsureSchemaAsync(db);
         // Reject unknown statuses so the ticket is never created into a column the board
         // cannot render (invisible ticket). Canonical name matches BoardColumns.Name.
         var column = await RequireColumnAsync(db, status, pipelineId, columnId);
@@ -759,6 +825,7 @@ public class TicketService
         await using var tx = await db.Database.BeginTransactionAsync();
         db.Tickets.Add(ticket);
         await db.SaveChangesAsync();
+        if (images is not null) ticket.Description = images.Apply(db, projectSlug, ticket.Id, description);
         db.ActivityEntries.Add(new ActivityEntry
         {
             TicketId = ticket.Id,
@@ -766,6 +833,7 @@ public class TicketService
             Text = "a créé le ticket"
         });
         await db.SaveChangesAsync();
+        images?.Publish();
         await tx.CommitAsync();
         TicketCreated?.Invoke(projectSlug, ticket.Id);
         return ticket;
@@ -917,13 +985,22 @@ public class TicketService
         => UpdateTicketCoreAsync(projectSlug, ticketId, title, description, author, priority, assignedTo,
             status, expectedStatus, pipelineId, columnId, blocksParent, enforceRouting, comment);
 
+    public async Task<(Ticket? Ticket, string[] AttachmentIds)> UpdateDescriptionAsync(string slug, int ticketId,
+        string description, IReadOnlyList<TicketDescriptionImage> descriptionImages, string author = "owner")
+    {
+        await using var images = await new TicketAttachmentService(_projectService)
+            .PrepareDescriptionAsync(description, descriptionImages, author);
+        var ticket = await UpdateTicketCoreAsync(slug, ticketId, description: description, author: author, descriptionImages: images);
+        return (ticket, ticket is null ? [] : images?.AttachmentIds ?? []);
+    }
+
     internal Task<Ticket?> ApplyJevProposalAsync(string slug, int ticketId, int targetColumnId,
         DateTime expectedUpdatedAt, Func<TodoDbContext, Ticket, Task> atomicDecision, string author = "owner", string? comment = null) =>
         UpdateTicketCoreAsync(slug, ticketId, author: author, columnId: targetColumnId,
             enforceRouting: true, expectedUpdatedAt: expectedUpdatedAt, atomicDecision: atomicDecision, comment: comment);
 
     private async Task<Ticket?> UpdateTicketCoreAsync(string projectSlug, int ticketId, string? title = null, string? description = null, string author = "owner", TicketPriority? priority = null, string? assignedTo = null, string? status = null, string? expectedStatus = null, int? pipelineId = null, int? columnId = null, bool? blocksParent = null, bool enforceRouting = false, string? comment = null, DateTime? expectedUpdatedAt = null,
-        Func<TodoDbContext, Ticket, Task>? atomicDecision = null)
+        Func<TodoDbContext, Ticket, Task>? atomicDecision = null, TicketAttachmentService.PreparedDescriptionImages? descriptionImages = null)
     {
         if (string.IsNullOrWhiteSpace(author))
             throw new InvalidOperationException("Le champ 'author' est requis.");
@@ -935,8 +1012,11 @@ public class TicketService
         await EnsureActivityTableAsync(db);
         await EnsureAssignedToColumnAsync(db);
         await EnsureScheduleColumnsAsync(db);
+        if (descriptionImages is not null) await TicketAttachmentService.EnsureSchemaAsync(db);
+        await using var imageTransaction = descriptionImages is null ? null : await db.Database.BeginTransactionAsync();
         var ticket = await db.Tickets.FindAsync(ticketId);
         if (ticket is null) return null;
+        if (descriptionImages is not null) description = descriptionImages.Apply(db, projectSlug, ticketId, description!);
         BoardColumn? destination = null;
         if (columnId is not null)
         {
@@ -1082,6 +1162,11 @@ public class TicketService
         if (destination is not null && db.Entry(ticket).Property(t => t.ColumnId).OriginalValue != ticket.ColumnId)
             await ColumnExecutionService.SupersedeForManualMoveAsync(db, ticketId);
         await db.SaveChangesAsync();
+        if (imageTransaction is not null)
+        {
+            descriptionImages!.Publish();
+            await imageTransaction.CommitAsync();
+        }
         if (decisionTransaction is not null) await decisionTransaction.CommitAsync();
         // Signal AFTER commit: the engine can only ever observe the fully-written state.
         if (oldStatus is not null)

@@ -59,10 +59,10 @@ public sealed class McpToolsTests : IDisposable
         await _tickets.CreateTicketAsync(slug, "In todo, unassigned", status: "Todo");
         await _tickets.CreateTicketAsync(slug, "In backlog", status: "Backlog");
 
-        Assert.Equal(3, (await _tools.ListTickets(slug)).Count);
-        Assert.Equal(2, (await _tools.ListTickets(slug, status: "Todo")).Count);
+        Assert.Equal(3, (await _tools.ListTickets(slug)).Items.Count);
+        Assert.Equal(2, (await _tools.ListTickets(slug, status: "Todo")).Items.Count);
         var assigned = await _tools.ListTickets(slug, status: "Todo", assignee: member.Slug);
-        var single = Assert.Single(assigned);
+        var single = Assert.Single(assigned.Items);
         Assert.Equal("In todo, assigned", single.Title);
     }
 

@@ -61,6 +61,7 @@ window.chatDrawerInstallPasteHandler = function (el, dotnetRef) {
                         var reader = new FileReader();
                         reader.onload = function () { resolve(reader.result); };
                         reader.onerror = reject;
+                        reader.onabort = reject;
                         reader.readAsDataURL(file);
                     });
                     await bridge.invokeMethodAsync('OnImagePasted', {

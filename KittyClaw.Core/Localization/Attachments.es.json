@@ -1,5 +1,8 @@
 {
   "TicketAttachments": "Archivos adjuntos",
   "TicketAttachmentReveal": "Abrir ubicación del archivo",
-  "TicketAttachmentRevealFailed": "No se pudo abrir la ubicación del archivo."
+  "TicketAttachmentRevealFailed": "No se pudo abrir la ubicación del archivo.",
+  "TicketImagePasteRejected": "Pegue una imagen PNG, JPEG, GIF o WebP de hasta 10 MiB.",
+  "TicketImageDraftStorageFailed": "No se pudo conservar la imagen en el borrador. Guarde el ticket antes de cerrar este editor.",
+  "TicketImageSaveFailed": "No se pudieron guardar las imágenes pegadas. Elimínelas o vuelva a pegarlas y reinténtelo."
 }

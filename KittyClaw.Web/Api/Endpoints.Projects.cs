@@ -1,5 +1,6 @@
 using KittyClaw.Core.Services;
 using KittyClaw.Core.Automation;
+using KittyClaw.Web.Services;
 
 namespace KittyClaw.Web.Api;
 
@@ -117,9 +118,12 @@ public static partial class Endpoints
         return project is null ? Results.NotFound() : Results.Ok(project);
     }
 
-    internal static async Task<IResult> HandleConfigureLocalModel(string slug, SaveLocalModelConfigRequest req, ProjectService ps)
+    internal static async Task<IResult> HandleConfigureLocalModel(
+        string slug, SaveLocalModelConfigRequest req, ProjectService ps, ConversationModelCatalog catalog)
     {
         var project = await ps.SaveLocalModelConfigAsync(slug, req.LocalModelBaseUrl, req.LocalModelName);
-        return project is null ? Results.NotFound() : Results.Ok(project);
+        if (project is null) return Results.NotFound();
+        _ = catalog.GetOllamaModelsAsync(project.LocalModelBaseUrl);
+        return Results.Ok(project);
     }
 }

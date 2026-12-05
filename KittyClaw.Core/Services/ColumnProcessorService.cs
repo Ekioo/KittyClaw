@@ -132,6 +132,7 @@ public sealed class ColumnProcessorService(
         await gate.WaitAsync();
         try
         {
+            _ = await GetDefinitionPathAsync(projectSlug, columnId);
             await using var db = projects.GetProjectDb(projectSlug);
             await ColumnService.EnsureBoardColumnsTableAsync(db);
             await EnsureTableAsync(db);
@@ -241,9 +242,9 @@ public sealed class ColumnProcessorService(
             await SynchronizeLockedAsync(projectSlug, db);
 
             var root = await GetProcessorsRootAsync(projectSlug);
-            foreach (var path in Directory.EnumerateFiles(root, "processor.json", SearchOption.AllDirectories))
+            foreach (var path in AgentContextFiles.EnumerateFiles(DefinitionWorkspace(root), root, "processor.json"))
             {
-                var definition = await ReadDefinitionAsync(path);
+                var definition = await ReadDefinitionAsync(root, path);
                 var ownerId = ParseColumnReference(definition.Column, path, "column");
                 if (ownerId == columnId)
                 {
@@ -294,7 +295,7 @@ public sealed class ColumnProcessorService(
     public async Task<string> GetDefinitionPathAsync(string projectSlug, int columnId)
     {
         var root = await GetProcessorsRootAsync(projectSlug);
-        return Path.Combine(root, ColumnReference(columnId), "processor.json");
+        return RequireDefinitionPath(root, Path.Combine(root, ColumnReference(columnId), "processor.json"));
     }
 
     private async Task<List<ColumnProcessor>> SynchronizeAsync(string projectSlug)
@@ -331,7 +332,7 @@ public sealed class ColumnProcessorService(
                 !string.IsNullOrWhiteSpace(project.IntegrationBranch))
             {
                 route = await durableWrites.Value.ResolveAsync(projectSlug, null, [".agents/processors"]);
-                root = Path.Combine(route.RootPath, ".agents", "processors");
+                root = AgentContextFiles.RequirePath(route.RootPath, Path.Combine(route.RootPath, ".agents", "processors"));
                 Directory.CreateDirectory(root);
                 marker = Path.Combine(root, SourceMarkerName);
             }
@@ -342,7 +343,7 @@ public sealed class ColumnProcessorService(
                 if (!File.Exists(path)) await WriteDefinitionAtRootAsync(root, ToDefinition(processor));
             }
             if (!File.Exists(marker))
-                await File.WriteAllTextAsync(marker, "processor.json is authoritative; SQLite stores only a runtime projection.\n");
+                await File.WriteAllTextAsync(RequireDefinitionPath(root, marker), "processor.json is authoritative; SQLite stores only a runtime projection.\n");
 
             if (route is not null)
             {
@@ -354,12 +355,12 @@ public sealed class ColumnProcessorService(
             }
         }
 
-        var files = Directory.EnumerateFiles(root, "processor.json", SearchOption.AllDirectories)
+        var files = AgentContextFiles.EnumerateFiles(DefinitionWorkspace(root), root, "processor.json")
             .OrderBy(path => path, StringComparer.OrdinalIgnoreCase).ToList();
         var definedColumns = new HashSet<int>();
         foreach (var path in files)
         {
-            var definition = await ReadDefinitionAsync(path);
+            var definition = await ReadDefinitionAsync(root, path);
             var columnId = ParseColumnReference(definition.Column, path, "column");
             var expectedDirectory = Path.Combine(root, ColumnReference(columnId));
             if (!Path.GetFullPath(Path.GetDirectoryName(path)!).Equals(Path.GetFullPath(expectedDirectory), StringComparison.OrdinalIgnoreCase))
@@ -539,7 +540,7 @@ public sealed class ColumnProcessorService(
     private static async Task WriteDefinitionAtRootAsync(string root, ProcessorDefinition definition)
     {
         var columnId = ParseColumnReference(definition.Column, "processor.json", "column");
-        var path = Path.Combine(root, ColumnReference(columnId), "processor.json");
+        var path = RequireDefinitionPath(root, Path.Combine(root, ColumnReference(columnId), "processor.json"));
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var json = JsonSerializer.Serialize(definition, DefinitionJson) + Environment.NewLine;
         var temporary = path + $".{Guid.NewGuid():N}.tmp";
@@ -547,11 +548,11 @@ public sealed class ColumnProcessorService(
         File.Move(temporary, path, true);
     }
 
-    private static async Task<ProcessorDefinition> ReadDefinitionAsync(string path)
+    private static async Task<ProcessorDefinition> ReadDefinitionAsync(string root, string path)
     {
         try
         {
-            return JsonSerializer.Deserialize<ProcessorDefinition>(await File.ReadAllTextAsync(path), DefinitionJson)
+            return JsonSerializer.Deserialize<ProcessorDefinition>(await File.ReadAllTextAsync(RequireDefinitionPath(root, path)), DefinitionJson)
                 ?? throw new InvalidOperationException($"La définition '{path}' est vide.");
         }
         catch (JsonException ex)
@@ -559,6 +560,12 @@ public sealed class ColumnProcessorService(
             throw new InvalidOperationException($"Le fichier processeur '{path}' est invalide : {ex.Message}", ex);
         }
     }
+
+    // Every definition root has the fixed workspace/.agents/processors suffix,
+    // including roots selected by durable-write routing.
+    private static string DefinitionWorkspace(string root) => Path.GetFullPath(Path.Combine(root, "..", ".."));
+    private static string RequireDefinitionPath(string root, string path) =>
+        AgentContextFiles.RequirePath(DefinitionWorkspace(root), path);
 
     private async Task<string> GetProcessorsRootAsync(string projectSlug)
     {

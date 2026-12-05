@@ -21,9 +21,9 @@ public class ChatDrawerModelPersistenceTests
     {
         var source = ChatDrawer();
 
-        Assert.Contains("/chat/model?target=", source);
+        Assert.Contains("Conversations.GetModelAsync(ProjectSlug, target.Slug", source);
         Assert.Contains("_sessionModel = modelResponse.Model", source);
-        Assert.Contains("if (_sessionModel is null)", source);
+        Assert.Contains("if (_sessionModel is null && !_loading", source);
         Assert.Contains("await RestoreRememberedModelAsync()", source);
         Assert.Contains("_sessionModel = null", source);
 
@@ -51,7 +51,7 @@ public class ChatDrawerModelPersistenceTests
         var contracts = File.ReadAllText(Path.Combine(
             FindRepoRoot(), "KittyClaw.Web", "Api", "Contracts.cs"));
 
-        Assert.Contains("resp?.Interrupted == true", source);
+        Assert.Contains("if (active.Interrupted)", source);
         Assert.Contains("resumeInterrupted = true", source);
         Assert.Contains("LastInterruptedForChatTarget(slug, target)", endpoint);
         Assert.Contains("if (!req.ResumeInterrupted)", endpoint);

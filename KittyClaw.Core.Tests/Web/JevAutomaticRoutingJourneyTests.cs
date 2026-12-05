@@ -104,7 +104,7 @@ public sealed class JevAutomaticRoutingJourneyTests(ITestOutputHelper output)
             }
             Assert.Equal(1, factory.Dispatcher.Count);
             Assert.Equal(1, factory.Handler.Count);
-            var executions = (await http.GetFromJsonAsync<List<ColumnExecution>>($"/api/projects/{slug}/column-executions", json))!;
+            var executions = (await http.GetFromJsonAsync<PageResult<ColumnExecution>>($"/api/projects/{slug}/column-executions", json))!.Items;
             Assert.Equal(ColumnExecutionStatus.Completed, Assert.Single(executions).Status);
             // Lowering the threshold affects subsequent executions, preserving existing history.
             (await http.PutAsJsonAsync($"/api/projects/{slug}/columns/{suggestion.Id}/processor",

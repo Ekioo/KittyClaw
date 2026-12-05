@@ -75,6 +75,8 @@
   "ChatPickTarget": "您想和谁交谈？",
   "ChatLoadingTargets": "正在加载可用会话…",
   "ChatLoadingConversation": "正在加载之前的会话…",
+  "ChatLoadOlderMessages": "加载更早的消息",
+  "ChatOlderMessagesLoadFailed": "无法加载更早的消息。请重试。",
   "ChatTalkToClaude": "直接聊天",
   "ChatMember": "项目成员",
   "ChatSessionReset": "会话已重启（之前的会话已过期）",

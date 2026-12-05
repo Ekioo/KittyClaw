@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using System.Text.Json;
+using KittyClaw.Core.Automation;
 using KittyClaw.Core.Services;
 using KittyClaw.Core.Tests.Helpers;
 using KittyClaw.Web.Api;
@@ -72,9 +73,42 @@ public sealed class TicketIntakeDebugJourneyTests
                 await page.Locator(".add-ticket-btn").First.ClickAsync();
                 await Task.Delay(250);
             }
-            await page.Locator("#ticket-intake-input").FillAsync("Ajouter un export CSV qui conserve les filtres actifs.");
-            await page.Locator("#ticket-intake-input").PressAsync("Enter");
+            var drawer = page.Locator(".ticket-intake-drawer");
+            var modelPicker = drawer.Locator(".model-select-trigger");
+            await modelPicker.ClickAsync();
+            await drawer.GetByRole(AriaRole.Option, new() { Name = "codex:gpt-5.6-luna", Exact = true }).ClickAsync();
+            await Expect(modelPicker).ToHaveTextAsync("codex:gpt-5.6-luna");
+            var effort = drawer.Locator(".chat-effort-picker select");
+            await effort.SelectOptionAsync("high");
+            await Expect(effort).ToHaveValueAsync("high");
+
+            var input = page.Locator("#ticket-intake-input");
+            await page.Context.GrantPermissionsAsync(["clipboard-read", "clipboard-write"]);
+            await input.FocusAsync();
+            await page.EvaluateAsync("""
+                async () => {
+                    const canvas = document.createElement('canvas');
+                    canvas.width = canvas.height = 8;
+                    const context = canvas.getContext('2d');
+                    context.fillStyle = '#22aa66';
+                    context.fillRect(0, 0, 8, 8);
+                    const image = await new Promise(resolve => canvas.toBlob(resolve));
+                    await navigator.clipboard.write([new ClipboardItem({ 'image/png': image })]);
+                }
+                """);
+            await input.PressAsync("Control+v");
+            var preview = drawer.Locator(".chat-paste-preview img");
+            await Expect(preview).ToBeVisibleAsync();
+            await Expect(input).ToHaveValueAsync("");
+            await Expect(drawer.Locator(".chat-paste-status")).ToHaveCountAsync(0);
+            await input.PressAsync("Enter");
             await Expect(page.Locator(".ticket-open-btn").Filter(new() { HasText = "Exporter les résultats filtrés en CSV" })).ToBeVisibleAsync(new() { Timeout = 60000 });
+            var runs = factory.Services.GetRequiredService<AgentRunRegistry>();
+            var run = Assert.Single(runs.AllForProject(slug), run => run.AgentName == "ticket-intake");
+            Assert.Equal(CliProvider.Codex, run.Provider);
+            Assert.Equal("gpt-5.6-luna", run.Model);
+            Assert.Single(run.InputImageHashes);
+            Assert.False(File.Exists(Assert.Single(run.InputImagePaths)));
             var tickets = factory.Services.GetRequiredService<TicketService>();
             var created = Assert.Single(await tickets.ListTicketsAsync(slug));
             var saved = await tickets.GetTicketAsync(slug, created.Id);
@@ -99,7 +133,7 @@ public sealed class TicketIntakeDebugJourneyTests
                 {
                     instance = "http://localhost:5232", provider = "mock-codex", saved.Title, saved.Description,
                     labels = saved.Labels.Select(l => new { l.Id, l.Name }), saved.AcceptanceCriteria,
-                    checks = new[] { "French content persisted", "Relevant existing label only", "Unknown and duplicate label IDs discarded", "Criteria rendered in dedicated section", "Description excludes criteria" }
+                    checks = new[] { "Selected Codex model used", "Image-only clipboard message dispatched", "French content persisted", "Relevant existing label only", "Unknown and duplicate label IDs discarded", "Criteria rendered in dedicated section", "Description excludes criteria" }
                 }, new JsonSerializerOptions { WriteIndented = true }));
             }
         }
