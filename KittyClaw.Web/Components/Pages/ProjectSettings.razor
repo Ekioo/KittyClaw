@@ -93,7 +93,7 @@ else
                 <div class="settings-status @_gitInitializationStatus.Value.css" data-testid="git-initialize-status">@_gitInitializationStatus.Value.text</div>
             }
             <label class="settings-option">
-                <input type="checkbox" @bind="_worktreesEnabled" />
+                <input type="checkbox" data-testid="enable-worktrees" @bind="_worktreesEnabled" @bind:after="SaveWorktrees" disabled="@_savingWorktrees" />
                 <span><strong>@L["WorktreeEnable"]</strong><small>@L["WorktreeEnableEffect"]</small></span>
             </label>
             <label class="settings-label" style="margin-top:.8rem">@L["RepositoryPath"]</label>
@@ -744,19 +744,16 @@ else
         _worktreeStatus = null;
         try
         {
-            var body = new { worktreesEnabled = _worktreesEnabled, integrationBranch = string.IsNullOrWhiteSpace(_integrationBranch) ? null : _integrationBranch.Trim(), repositoryPath = _repositoryPath.Trim() };
-            var resp = await NewHttp().PatchAsJsonAsync($"/api/projects/{Slug}", body);
-            if (resp.IsSuccessStatusCode)
-            {
-                _project = await ProjectService.GetProjectAsync(Slug);
-                _worktreeStatus = (L["Saved"], "settings-status-ok");
-            }
-            else
-            {
-                var detail = await resp.Content.ReadAsStringAsync();
-                try { detail = System.Text.Json.JsonDocument.Parse(detail).RootElement.GetProperty("error").GetString() ?? detail; } catch { }
-                _worktreeStatus = ($"{L["Error"]}: {detail}", "settings-status-err");
-            }
+            _project = await ProjectService.UpdateProjectAsync(Slug, null,
+                worktreesEnabled: _worktreesEnabled,
+                integrationBranch: string.IsNullOrWhiteSpace(_integrationBranch) ? null : _integrationBranch.Trim(),
+                repositoryPath: _repositoryPath.Trim());
+            _worktreeStatus = (L["Saved"], "settings-status-ok");
+        }
+        catch (Exception ex)
+        {
+            _worktreesEnabled = _project?.WorktreesEnabled ?? false;
+            _worktreeStatus = ($"{L["Error"]}: {ex.Message}", "settings-status-err");
         }
         finally { _savingWorktrees = false; }
     }

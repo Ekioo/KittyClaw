@@ -48,6 +48,8 @@ public sealed partial class DurableWriteRouter(ProjectService projects, TicketWo
         var project = await projects.GetProjectAsync(projectSlug) ?? throw new InvalidOperationException($"Project '{projectSlug}' does not exist.");
         if (!project.WorktreesEnabled)
             return new(projects.ResolveWorkspacePath(project), project.IntegrationBranch ?? "", ticketId.HasValue ? DurableWriteKind.Ticket : DurableWriteKind.Maintenance, ticketId, normalized, AllowWholeWorkspace: allowWholeWorkspace);
+        if (string.IsNullOrWhiteSpace(project.IntegrationBranch))
+            throw new InvalidOperationException("Configure the integration branch in the project worktree settings before starting work.");
         if (ticketId is int id)
         {
             var worktree = await ticketWorktrees.ResolveAsync(projectSlug, id, ct) ?? throw new InvalidOperationException("Ticket worktree resolution returned no worktree.");

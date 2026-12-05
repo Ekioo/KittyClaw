@@ -7,6 +7,31 @@ namespace KittyClaw.Core.Tests.Services;
 public sealed class DurableWriteRouterTests
 {
     [Fact]
+    public async Task UnconfiguredIntegrationBranch_ReportsRequiredSettingBeforeCreatingWorktrees()
+    {
+        using var root = new TempDir();
+        var repository = ProjectWorktreeSettingsTests.CreateRepository(root.Path, "integration");
+        var projects = new ProjectService(Path.Combine(root.Path, "data"));
+        var project = await projects.CreateProjectAsync("unconfigured");
+        await projects.UpdateProjectAsync(project.Slug, repository);
+        var tickets = new TicketService(projects, new MemberService(projects));
+        var worktrees = new TicketWorktreeService(projects, tickets);
+        var router = new DurableWriteRouter(projects, worktrees);
+        var ticket = await tickets.CreateTicketAsync(project.Slug, "Root");
+        var before = Git(repository, "worktree", "list", "--porcelain");
+
+        var chatError = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => router.TryResolveWorkspaceAsync(project.Slug));
+        var ticketError = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => worktrees.ResolveAsync(project.Slug, ticket.Id, CancellationToken.None));
+
+        Assert.Contains("Configure the integration branch", chatError.Message);
+        Assert.Equal(chatError.Message, ticketError.Message);
+        Assert.Equal(before, Git(repository, "worktree", "list", "--porcelain"));
+        Assert.Null((await projects.GetProjectAsync(project.Slug))!.IntegrationBranch);
+    }
+
+    [Fact]
     public async Task DashboardSave_WithWorktrees_CommitsAndQueuesWithoutChangingPrimary()
     {
         using var fixture = await Fixture.CreateAsync(withQueue: true);

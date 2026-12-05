@@ -20,6 +20,8 @@ public sealed class TicketWorktreeService(ProjectService projects, TicketService
             ?? throw new InvalidOperationException($"Project '{projectSlug}' does not exist.");
         if (!project.WorktreesEnabled)
             return null;
+        if (string.IsNullOrWhiteSpace(project.IntegrationBranch))
+            throw new InvalidOperationException("Configure the integration branch in the project worktree settings before starting work.");
 
         var rootTicketId = await ResolveRootTicketIdAsync(projectSlug, ticketId);
         var repositoryRoot = projects.ResolveRepositoryPath(project);
