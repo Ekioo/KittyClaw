@@ -1,5 +1,8 @@
 {
   "TicketAttachments": "附件",
   "TicketAttachmentReveal": "打开文件所在位置",
-  "TicketAttachmentRevealFailed": "无法打开文件所在位置。"
+  "TicketAttachmentRevealFailed": "无法打开文件所在位置。",
+  "TicketImagePasteRejected": "请粘贴不超过 10 MiB 的 PNG、JPEG、GIF 或 WebP 图片。",
+  "TicketImageDraftStorageFailed": "无法将图片保存在草稿中。请先保存工单，再关闭此编辑器。",
+  "TicketImageSaveFailed": "无法保存粘贴的图片。请删除图片或重新粘贴，然后重试。"
 }

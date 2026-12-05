@@ -1,5 +1,8 @@
 {
   "TicketAttachments": "Anexos",
   "TicketAttachmentReveal": "Abrir local do arquivo",
-  "TicketAttachmentRevealFailed": "Não foi possível abrir o local do arquivo."
+  "TicketAttachmentRevealFailed": "Não foi possível abrir o local do arquivo.",
+  "TicketImagePasteRejected": "Cole uma imagem PNG, JPEG, GIF ou WebP de até 10 MiB.",
+  "TicketImageDraftStorageFailed": "Não foi possível manter a imagem no rascunho. Salve o ticket antes de fechar este editor.",
+  "TicketImageSaveFailed": "Não foi possível salvar as imagens coladas. Remova-as ou cole-as novamente e tente outra vez."
 }
