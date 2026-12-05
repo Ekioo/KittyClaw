@@ -137,7 +137,8 @@ public static partial class Endpoints
         }
 
         api.MapGet("/projects/{slug}/runs", HandleListRuns)
-            .WithTags("Runs");
+            .WithTags("Runs").WithSummary("List runs with items and pagination, 20 per page by default (pageSize 1-100). Filter by ticketId and includeCompleted. limit remains a legacy pageSize alias.")
+            .AddEndpointFilter<PaginationValidationFilter>().Produces(StatusCodes.Status400BadRequest);
 
         // Observability (feature #2, ticket #98): list the concurrency groups currently locked for a
         // project — i.e. groups that have at least one Running run. Without this a zombie lock (a hung
@@ -146,7 +147,9 @@ public static partial class Endpoints
         api.MapGet("/projects/{slug}/concurrency-groups", HandleListConcurrencyGroups)
             .WithTags("Runs");
 
-        api.MapGet("/projects/{slug}/runs/{runId}", HandleGetRun).WithTags("Runs");
+        api.MapGet("/projects/{slug}/runs/{runId}", HandleGetRun).WithTags("Runs")
+            .WithSummary("Read run details with 5 buffered events by default (pageSize 1-100). eventsPage starts at 1 (newest), with chronological entries and eventsPagination metadata. Only retained buffered events are available.")
+            .AddEndpointFilter<PaginationValidationFilter>().Produces(StatusCodes.Status400BadRequest);
 
         api.MapGet("/projects/{slug}/runs/{runId}/stream", async (string slug, string runId, string? since, HttpContext http, AgentRunRegistry reg, CancellationToken ct) =>
         {
@@ -223,25 +226,32 @@ public static partial class Endpoints
 
     // Shared application handlers used by REST endpoints and MCP tools.
     internal static IResult HandleListRuns(string slug, AgentRunRegistry reg,
-        bool? includeCompleted, int? ticketId, int? limit)
+        bool? includeCompleted, int? ticketId, int? limit = null, int page = 1, int pageSize = 20)
     {
-        if (limit is < 1 or > 500)
-            return Results.BadRequest(new { error = "limit must be between 1 and 500." });
+        if (limit.HasValue && pageSize != 20)
+            return Results.BadRequest(new { error = "Use pageSize or its legacy limit alias, not both." });
+        var pagination = new PageRequest(page, limit ?? pageSize);
+        pagination.Validate();
         var runs = includeCompleted == true ? reg.AllForProject(slug) : reg.ActiveForProject(slug);
-        return Results.Ok(runs.Where(r => ticketId is null || r.TicketId == ticketId)
-            .OrderByDescending(r => r.StartedAt).Take(limit ?? int.MaxValue).Select(r => new
+        var selected = pagination.Slice(runs.Where(r => ticketId is null || r.TicketId == ticketId)
+            .OrderByDescending(r => r.StartedAt).ThenByDescending(r => r.RunId, StringComparer.Ordinal));
+        var items = selected.Items.Select(r => new
         {
             r.RunId, r.AgentName, r.SkillFile, r.TicketId, r.ConcurrencyGroup,
             r.StartedAt, r.SessionId, r.WorkingDirectory, r.WorkingFilesPath, status = r.Status.ToString(),
             r.CliVersion,
             r.TotalTokens, r.TotalCostUsd, r.CostIsEstimated,
-        }));
+        }).ToArray();
+        return Results.Ok(new { items, selected.Pagination });
     }
 
-    internal static IResult HandleGetRun(string slug, string runId, AgentRunRegistry reg)
+    internal static IResult HandleGetRun(string slug, string runId, AgentRunRegistry reg, int eventsPage = 1, int pageSize = 5)
     {
+        var pagination = new PageRequest(eventsPage, pageSize);
+        pagination.Validate();
         var run = reg.Get(runId);
         if (run is null || run.ProjectSlug != slug) return Results.NotFound();
+        var events = pagination.Slice(run.SnapshotBuffer().Reverse());
         return Results.Ok(new
         {
             run.RunId, run.AgentName, run.SkillFile, run.TicketId, run.ConcurrencyGroup,
@@ -252,7 +262,8 @@ public static partial class Endpoints
             status = run.Status.ToString(),
             run.InputTokens, run.OutputTokens, run.CacheReadTokens, run.CacheWriteTokens,
             run.TotalTokens, run.TotalCostUsd, run.CostIsEstimated,
-            events = run.SnapshotBuffer(),
+            events = events.Items.Reverse().ToArray(),
+            eventsPagination = events.Pagination,
         });
     }
 

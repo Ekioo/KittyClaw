@@ -96,8 +96,8 @@ public sealed class ProjectCreationJourneyTests
             await page.ReloadAsync();
             await page.Locator(".pipeline-tab").Filter(new() { HasText = "First success" }).ClickAsync();
             await Expect(page.Locator(".ticket-card").Filter(new() { HasText = title }).First).ToBeVisibleAsync(new() { Timeout = 30_000 });
-            var tickets = await http.GetFromJsonAsync<JsonElement[]>("/api/projects/creation-journey/tickets");
-            var ticket = Assert.Single(tickets!);
+            var tickets = await http.GetFromJsonAsync<PageResult<JsonElement>>("/api/projects/creation-journey/tickets");
+            var ticket = Assert.Single(tickets!.Items);
             Assert.Equal(title, ticket.GetProperty("title").GetString());
             Assert.Equal("owner", ticket.GetProperty("createdBy").GetString());
             Assert.Contains(objective, ticket.GetProperty("description").GetString());
@@ -158,7 +158,7 @@ public sealed class ProjectCreationJourneyTests
             await Expect(page.Locator(".migration-wizard")).ToHaveCountAsync(0);
             var project = await http.GetFromJsonAsync<JsonElement>("/api/projects/empty-project");
             Assert.Equal(workspace, project.GetProperty("workspacePath").GetString());
-            Assert.Empty(await http.GetFromJsonAsync<JsonElement[]>("/api/projects/empty-project/tickets") ?? []);
+            Assert.Empty((await http.GetFromJsonAsync<PageResult<JsonElement>>("/api/projects/empty-project/tickets"))!.Items);
             var pipelines = await http.GetFromJsonAsync<JsonElement[]>("/api/projects/empty-project/pipelines");
             Assert.Equal(acceptImport ? 2 : 1, pipelines!.Length);
             var main = Assert.Single(pipelines, p => p.GetProperty("isDefault").GetBoolean());

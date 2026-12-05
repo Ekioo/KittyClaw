@@ -154,7 +154,7 @@ public sealed class JevObservationJourneyTests(ITestOutputHelper output)
                 await Task.Delay(1000);
             }
             var executions = await http.GetFromJsonAsync<JsonElement>($"/api/projects/{slug}/column-executions");
-            Assert.Equal(0, executions.GetArrayLength());
+            Assert.Equal(0, executions.GetProperty("items").GetArrayLength());
             Assert.Equal(1, factory.Handler.Count);
             await proposal.GetByTestId("jev-accept").ClickAsync();
             var history = page.GetByTestId("jev-history-entry");
@@ -197,7 +197,7 @@ public sealed class JevObservationJourneyTests(ITestOutputHelper output)
             await page.GotoAsync($"{baseUrl}/board/{slug}/ticket/{chainTicket.Id}");
             await WaitForColumnAsync(chainTicket.Id, done.Id);
             await Expect(page.GetByTestId("jev-history-entry")).ToHaveCountAsync(2, new() { Timeout = 45000 });
-            var chainExecutions = (await http.GetFromJsonAsync<List<ColumnExecution>>($"/api/projects/{slug}/column-executions?ticketId={chainTicket.Id}", json))!;
+            var chainExecutions = (await http.GetFromJsonAsync<PageResult<ColumnExecution>>($"/api/projects/{slug}/column-executions?ticketId={chainTicket.Id}", json))!.Items;
             Assert.Equal(2, chainExecutions.Count);
             Assert.All(chainExecutions, e => Assert.Equal(ColumnExecutionStatus.Completed, e.Status));
             Assert.Contains(chainExecutions, e => e.TargetColumnId == target.Id);
@@ -222,7 +222,7 @@ public sealed class JevObservationJourneyTests(ITestOutputHelper output)
             await WaitForColumnAsync(fallbackTicket.Id, classicTarget.Id);
             await page.ReloadAsync();
             await Expect(page.Locator(".timeline-event").Filter(new() { HasText = "Continuing with normal processing and classic routing" })).ToBeVisibleAsync();
-            var fallbackExecution = Assert.Single((await http.GetFromJsonAsync<List<ColumnExecution>>($"/api/projects/{slug}/column-executions?ticketId={fallbackTicket.Id}", json))!);
+            var fallbackExecution = Assert.Single((await http.GetFromJsonAsync<PageResult<ColumnExecution>>($"/api/projects/{slug}/column-executions?ticketId={fallbackTicket.Id}", json))!.Items);
             Assert.Equal(ColumnExecutionStatus.Completed, fallbackExecution.Status);
             Assert.True(fallbackExecution.JevClassicFallback);
             Assert.Equal(classicTarget.Id, fallbackExecution.TargetColumnId);

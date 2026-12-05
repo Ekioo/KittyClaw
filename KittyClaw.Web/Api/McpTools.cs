@@ -64,18 +64,21 @@ public sealed class McpTools(
     public Task<List<Project>> ListProjects() => projects.ListProjectsAsync();
 
     [McpServerTool(Name = "list_tickets", ReadOnly = true, Idempotent = true)]
-    [Description("List the tickets of a project, optionally filtered by status (column name) and/or assignee (member slug). Returns summaries; use get_ticket for details and paginated history.")]
-    public async Task<List<TicketSummary>> ListTickets(
+    [Description("List ticket summaries in board order with items and pagination. Defaults to 20 per page, pageSize 1-100, page starting at 1. Filters apply before pagination. Use get_ticket for details and paginated history.")]
+    public async Task<PageResult<TicketSummary>> ListTickets(
         [Description("Project slug (see list_projects).")] string project,
         [Description("Optional column/status filter, e.g. Backlog, Todo, InProgress, Review, Done.")] string? status = null,
         [Description("Optional assignee filter: a member slug (see board_overview).")] string? assignee = null,
         [Description("Optional title/description search.")] string? search = null,
         [Description("Optional priority filter.")] TicketPriority? priority = null,
         [Description("Optional creator filter.")] string? createdBy = null,
-        [Description("Optional parent ticket filter.")] int? parentId = null)
+        [Description("Optional parent ticket filter.")] int? parentId = null,
+        [Description("Page starting at 1.")] int page = 1,
+        [Description("Entries per page, 1-100. Defaults to 20.")] int pageSize = 20)
     {
         await RequireProjectAsync(project);
-        return await tickets.ListTicketsAsync(project, status, priority, assignee, createdBy, search, parentId);
+        try { return await tickets.ListTicketsPageAsync(project, new(page, pageSize), status, priority, assignee, createdBy, search, parentId); }
+        catch (ArgumentOutOfRangeException ex) { throw new McpException(ex.Message); }
     }
 
     [McpServerTool(Name = "get_ticket", ReadOnly = true, Idempotent = true)]

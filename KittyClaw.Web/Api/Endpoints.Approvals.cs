@@ -14,13 +14,17 @@ public static partial class Endpoints
             .Produces<ApprovalRequestRecord>().ProducesProblem(StatusCodes.Status400BadRequest);
 
         approvals.MapGet("/requests", HandleListApprovalRequests)
-            .Produces<IReadOnlyList<ApprovalRequestRecord>>();
+            .Produces<PageResult<ApprovalRequestRecord>>().Produces(StatusCodes.Status400BadRequest)
+            .AddEndpointFilter<PaginationValidationFilter>()
+            .WithSummary("List newest approval requests, 10 entries by default (pageSize 1-100), with items and pagination.");
 
         approvals.MapPost("/decisions", HandleDecideApproval)
             .Produces<ApprovalDecisionRecord>().ProducesProblem(StatusCodes.Status400BadRequest);
 
         approvals.MapGet("/decisions", HandleListApprovalDecisions)
-            .Produces<IReadOnlyList<ApprovalDecisionRecord>>();
+            .Produces<PageResult<ApprovalDecisionRecord>>().Produces(StatusCodes.Status400BadRequest)
+            .AddEndpointFilter<PaginationValidationFilter>()
+            .WithSummary("List newest approval decisions, 10 entries by default (pageSize 1-100), with items and pagination.");
 
         approvals.MapPost("/receipts", async (string slug, ApprovalReceiptInput input, ApprovalRegistryService registry) =>
             await MapWrite(() => registry.AddReceiptAsync(slug, input)))
@@ -31,7 +35,9 @@ public static partial class Endpoints
             .Produces<ApprovalReceiptRecord>().ProducesProblem(StatusCodes.Status400BadRequest);
 
         approvals.MapGet("/receipts", HandleListApprovalReceipts)
-            .Produces<IReadOnlyList<ApprovalReceiptRecord>>();
+            .Produces<PageResult<ApprovalReceiptRecord>>().Produces(StatusCodes.Status400BadRequest)
+            .AddEndpointFilter<PaginationValidationFilter>()
+            .WithSummary("List newest approval receipts, 10 entries by default (pageSize 1-100), with items and pagination.");
 
         // Pre-effect hook callback: the provider-native hook posts its raw payload here BEFORE the
         // tool effect runs and blocks on the verdict. Never throws — the gate answers deny on any
@@ -61,19 +67,22 @@ public static partial class Endpoints
     }
 
     // Shared application handlers used by REST endpoints and MCP tools.
-    internal static async Task<IResult> HandleListApprovalRequests(string slug, string? runId, int? ticketId, string? provider, ApprovalRegistryService registry)
+    internal static async Task<IResult> HandleListApprovalRequests(string slug, string? runId, int? ticketId, string? provider, ApprovalRegistryService registry,
+        int page = 1, int pageSize = 10)
     {
-        return Results.Ok(await registry.QueryRequestsAsync(slug, new(runId, ticketId, provider)));
+        return Results.Ok(await registry.QueryRequestsPageAsync(slug, new(runId, ticketId, provider), new(page, pageSize)));
     }
 
-    internal static async Task<IResult> HandleListApprovalDecisions(string slug, string? requestId, ApprovalRegistryService registry)
+    internal static async Task<IResult> HandleListApprovalDecisions(string slug, string? requestId, ApprovalRegistryService registry,
+        int page = 1, int pageSize = 10)
     {
-        return Results.Ok(await registry.QueryDecisionsAsync(slug, requestId));
+        return Results.Ok(await registry.QueryDecisionsPageAsync(slug, requestId, new(page, pageSize)));
     }
 
-    internal static async Task<IResult> HandleListApprovalReceipts(string slug, string? requestId, ApprovalRegistryService registry)
+    internal static async Task<IResult> HandleListApprovalReceipts(string slug, string? requestId, ApprovalRegistryService registry,
+        int page = 1, int pageSize = 10)
     {
-        return Results.Ok(await registry.QueryReceiptsAsync(slug, requestId));
+        return Results.Ok(await registry.QueryReceiptsPageAsync(slug, requestId, new(page, pageSize)));
     }
 
     internal static async Task<IResult> HandleDecideApproval(string slug, ApprovalDecisionInput input, ApprovalWorkflowService workflow)

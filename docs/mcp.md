@@ -1,5 +1,22 @@
 # MCP server
 
+List tools return `{ items, pagination }` instead of bare arrays. Use `page`
+(starting at 1) and `pageSize` (1-100); `pagination.nextPage` identifies the next
+page. Defaults match [REST list and log pagination](rest-api.md#list-and-log-pagination):
+
+| Tool | Default size |
+|---|---:|
+| `list_tickets` | 20 |
+| `list_runs` | 20 |
+| `list_column_executions` | 20 |
+| `list_approval_requests` | 10 |
+| `list_approval_decisions` | 10 |
+| `list_approval_receipts` | 10 |
+
+`get_run` returns 5 buffered events by default. Use `eventsPage` and `pageSize`
+with `eventsPagination.nextPage` to read older retained events. Other list tools
+keep their existing response formats. Reconnect clients to refresh tool schemas.
+
 `get_ticket(project, id, commentsPage=1, activitiesPage=1, pageSize=5)` always
 paginates comments and activities. Each collection returns 5 entries by default,
 with a maximum page size of 50. It uses the same ordering, validation and pagination
@@ -75,7 +92,7 @@ Acceptance-criteria tools take `project`, ticket `id` and, for updates/deletions
 
 ## Management and observability tools
 
-The original seven tools keep their names; `get_ticket` adds optional pagination arguments. New management tools take `project` (a slug), resource IDs, and a typed `request` object for fields. The MCP schema describes nested request properties, enum values and defaults. For example:
+The original seven tools keep their names; `get_ticket` and `list_tickets` have pagination arguments. New management tools take `project` (a slug), resource IDs, and a typed `request` object for fields. The MCP schema describes nested request properties, enum values and defaults. For example:
 
 ```json
 {"project":"my-project","id":42,"request":{"author":"owner","title":"Clarified scope","priority":"Required","assignedTo":"reviewer","status":"Review","expectedStatus":"InProgress"}}
@@ -110,7 +127,7 @@ routing/gates, and keep scheduled tasks independent. Read existing processor val
 preserve an existing policy during unrelated edits. The option applies to uncertainty,
 missing credentials, service budget failures and service errors in both JEV-only modes.
 
-`get_run` includes buffered log events, token usage and cost. `list_runs` defaults to active runs; `includeCompleted: true` includes retained terminal runs, with optional `ticketId` and `limit` filters (1-500, default 100). Retention follows `AgentRunRegistry` and is not an archival search. Evidence remains readable through `get_run_evidence` when the run is no longer in memory.
+`get_run` includes paginated buffered log events, token usage and cost. `list_runs` defaults to active runs and 20 entries per page; `includeCompleted: true` includes retained terminal runs, with optional `ticketId`. Use `page` and `pageSize` (1-100); `limit` remains a legacy page-size alias. Retention follows `AgentRunRegistry` and is not an archival search. Evidence remains readable through `get_run_evidence` when the run is no longer in memory.
 
 The legacy automation tools and queue endpoints have been removed. Column processors and scheduled tasks are the workflow execution surface.
 

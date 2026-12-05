@@ -1162,6 +1162,19 @@ public sealed partial class ColumnExecutionService(ProjectService projects, Tick
         return await query.OrderByDescending(e => e.ClaimedAt).Take(200).ToListAsync();
     }
 
+    public async Task<PageResult<ColumnExecution>> ListPageAsync(string projectSlug, PageRequest pagination, int? ticketId = null)
+    {
+        pagination.Validate();
+        await using var db = projects.GetProjectDb(projectSlug);
+        await EnsureTableAsync(db);
+        var query = db.ColumnExecutions.AsNoTracking().AsQueryable();
+        if (ticketId is not null) query = query.Where(e => e.TicketId == ticketId);
+        var total = await query.CountAsync();
+        var items = await query.OrderByDescending(e => e.ClaimedAt).ThenByDescending(e => e.Id)
+            .Skip(pagination.Offset).Take(pagination.PageSize).ToListAsync();
+        return pagination.Result<ColumnExecution>(items, total);
+    }
+
     public async Task RecoverInterruptedAsync(string projectSlug)
     {
         await using var db = projects.GetProjectDb(projectSlug);

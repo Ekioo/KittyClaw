@@ -339,7 +339,20 @@ public class TicketService
             await d.Database.ExecuteSqlRawAsync("CREATE INDEX IF NOT EXISTS IX_Comments_TicketId ON Comments(TicketId)");
         });
 
-    public async Task<List<TicketSummary>> ListTicketsAsync(string projectSlug, string? statusFilter = null, TicketPriority? priorityFilter = null, string? assignedTo = null, string? createdBy = null, string? search = null, int? parentId = null)
+    public async Task<List<TicketSummary>> ListTicketsAsync(string projectSlug, string? statusFilter = null, TicketPriority? priorityFilter = null, string? assignedTo = null, string? createdBy = null, string? search = null, int? parentId = null) =>
+        (await LoadTicketsAsync(projectSlug, statusFilter, priorityFilter, assignedTo, createdBy, search, parentId)).Items.ToList();
+
+    public Task<PageResult<TicketSummary>> ListTicketsPageAsync(string projectSlug, PageRequest pagination,
+        string? statusFilter = null, TicketPriority? priorityFilter = null, string? assignedTo = null,
+        string? createdBy = null, string? search = null, int? parentId = null)
+    {
+        pagination.Validate();
+        return LoadTicketsAsync(projectSlug, statusFilter, priorityFilter, assignedTo, createdBy, search, parentId, pagination);
+    }
+
+    private async Task<PageResult<TicketSummary>> LoadTicketsAsync(string projectSlug, string? statusFilter,
+        TicketPriority? priorityFilter, string? assignedTo, string? createdBy, string? search, int? parentId,
+        PageRequest? pagination = null)
     {
         await using var db = _projectService.GetProjectDb(projectSlug);
         await EnsureActivityTableAsync(db);
@@ -365,8 +378,10 @@ public class TicketService
         if (search is not null)
             query = query.Where(t => t.Title.Contains(search) || t.Description.Contains(search) || t.Comments.Any(c => c.Content.Contains(search)));
 
+        var totalCount = pagination is null ? 0 : await query.CountAsync();
+        query = query.OrderBy(t => t.SortOrder).ThenBy(t => t.CreatedAt).ThenBy(t => t.Id);
+        if (pagination is not null) query = query.Skip(pagination.Offset).Take(pagination.PageSize);
         var allTickets = await query
-            .OrderBy(t => t.SortOrder).ThenBy(t => t.CreatedAt)
             .Select(t => new TicketSummary(
                 t.Id, t.Title, t.Description, t.Status, t.Priority, t.SortOrder,
                 t.AssignedTo, t.CreatedBy, t.CreatedAt, t.UpdatedAt,
@@ -428,12 +443,32 @@ public class TicketService
                 .ToDictionaryAsync(x => x.BlockedId, x => x.Count)
             : [];
 
-        return allTickets.Select(t =>
+        var items = allTickets.Select(t =>
         {
             var subs = subsByParent.TryGetValue(t.Id, out var s) ? s : t.SubTickets;
             var blockerCount = unresolvedCounts.TryGetValue(t.Id, out var c) ? c : 0;
             return t with { SubTickets = subs, UnresolvedBlockerCount = blockerCount };
         }).ToList();
+        return (pagination ?? new PageRequest()).Result<TicketSummary>(items, pagination is null ? items.Count : totalCount);
+    }
+
+    public async Task<PageResult<TicketTimelineEntry>?> GetTimelinePageAsync(string projectSlug, int ticketId, PageRequest pagination)
+    {
+        pagination.Validate();
+        await using var db = _projectService.GetProjectDb(projectSlug);
+        await EnsureActivityTableAsync(db);
+        if (!await db.Tickets.AnyAsync(t => t.Id == ticketId)) return null;
+        var comments = db.Comments.Where(c => c.TicketId == ticketId)
+            .Select(c => new { At = c.CreatedAt, c.Author, Type = "comment", Text = c.Content, c.Id });
+        var activities = db.Set<ActivityEntry>().Where(a => a.TicketId == ticketId)
+            .Select(a => new { At = a.CreatedAt, a.Author, Type = "event", a.Text, a.Id });
+        var query = comments.Concat(activities);
+        var totalCount = await query.CountAsync();
+        var rows = await query.OrderByDescending(e => e.At).ThenByDescending(e => e.Type).ThenByDescending(e => e.Id)
+            .Skip(pagination.Offset).Take(pagination.PageSize).ToListAsync();
+        rows.Reverse();
+        return pagination.Result<TicketTimelineEntry>(rows.Select(e =>
+            new TicketTimelineEntry(e.At, e.Author, e.Type, e.Text, e.Type == "comment" ? e.Id : null)).ToList(), totalCount);
     }
 
     /// <summary>

@@ -30,16 +30,22 @@ public static partial class Endpoints
             return Results.Ok(new ChatTargetsResponse(lastTarget, targets));
         }).WithTags("Chat");
 
-        api.MapGet("/projects/{slug}/chat/messages", async (string slug, string target, ChatService cs) =>
+        api.MapGet("/projects/{slug}/chat/messages", async (string slug, string target, ChatService cs,
+            int pageSize = 5, int? beforeId = null) =>
         {
-            var rows = await cs.ListAsync(slug, target);
-            var dtos = rows.Select(r => new ChatMessageDto(
+            new PageRequest(1, pageSize).Validate();
+            if (beforeId is <= 0) throw new ArgumentOutOfRangeException(nameof(beforeId), "beforeId must be positive.");
+            var rows = await cs.ListPageAsync(slug, target, pageSize, beforeId);
+            var dtos = rows.Messages.Select(r => new ChatMessageDto(
                 r.Role, r.Text, r.ToolName, r.Detail, r.CreatedAt,
                 ChatService.DeserializeImages(r.ImagesJson)
                     .Select(i => new ChatImageDto(i.DataUrl, i.Mime, i.Name, i.SizeBytes))
                     .ToList())).ToList();
-            return Results.Ok(dtos);
-        }).WithTags("Chat");
+            return Results.Ok(new ChatMessagesPageDto(dtos, pageSize, rows.NextBeforeId));
+        }).WithTags("Chat")
+        .WithSummary("Read 5 chat messages by default (pageSize 1-100), newest page in chronological order. Returns items, pageSize, hasMore and nextBeforeId; pass beforeId=nextBeforeId to read older messages.")
+        .AddEndpointFilter<PaginationValidationFilter>()
+        .Produces<ChatMessagesPageDto>().Produces(StatusCodes.Status400BadRequest);
 
         // Returns the runId of an in-flight chat run for (slug, target), or null.
         // Used by the drawer to reattach the SSE stream when reopened mid-run, so that

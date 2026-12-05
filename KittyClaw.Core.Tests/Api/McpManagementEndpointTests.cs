@@ -170,7 +170,7 @@ public sealed partial class McpEndpointTests
         Assert.Equal("Critical", ticket.GetProperty("priority").GetString());
         Assert.Equal(columnId, ticket.GetProperty("columnId").GetInt32());
         var list = await CallAsync("list_tickets", new() { ["project"] = project, ["search"] = "Updated through MCP", ["priority"] = "Critical" });
-        Assert.Single(list.EnumerateArray());
+        Assert.Single(list.GetProperty("items").EnumerateArray());
         await CallAsync("delete_ticket", new() { ["project"] = project, ["id"] = id });
         Assert.Equal(System.Net.HttpStatusCode.NotFound, (await _http.GetAsync($"/api/projects/{project}/tickets/{id}")).StatusCode);
     }
@@ -257,7 +257,8 @@ public sealed partial class McpEndpointTests
         foreach (var name in new[] { "list_runs", "list_concurrency_groups", "list_column_executions", "list_approval_requests", "list_approval_decisions", "list_approval_receipts", "list_worktree_merges", "list_pipelines", "list_project_skills" })
         {
             var result = await CallAsync(name, new() { ["project"] = project });
-            Assert.Equal(JsonValueKind.Array, result.ValueKind);
+            var paginated = name is "list_runs" or "list_column_executions" or "list_approval_requests" or "list_approval_decisions" or "list_approval_receipts";
+            Assert.Equal(JsonValueKind.Array, (paginated ? result.GetProperty("items") : result).ValueKind);
         }
         await CallAsync("get_runtime_capabilities");
         await CallAsync("get_engine_health");
@@ -333,9 +334,9 @@ public sealed partial class McpEndpointTests
             Assert.Equal("Inspect the evidence", text);
             registry.Complete(run.RunId, AgentRunStatus.Completed, 0);
             var active = await CallAsync("list_runs", new() { ["project"] = project });
-            Assert.Empty(active.EnumerateArray());
+            Assert.Empty(active.GetProperty("items").EnumerateArray());
             var history = await CallAsync("list_runs", new() { ["project"] = project, ["includeCompleted"] = true });
-            Assert.Contains(history.EnumerateArray(), r => r.GetProperty("runId").GetString() == run.RunId);
+            Assert.Contains(history.GetProperty("items").EnumerateArray(), r => r.GetProperty("runId").GetString() == run.RunId);
         }
         finally { registry.Complete(run.RunId, AgentRunStatus.Stopped, null); }
     }
