@@ -238,8 +238,19 @@ public sealed class TicketWorktreeService(ProjectService projects, TicketService
 
     private static bool HasGitMetadata(string path)
     {
-        for (var directory = new DirectoryInfo(path); directory is not null; directory = directory.Parent)
+        var comparison = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        var ceilings = (Environment.GetEnvironmentVariable("GIT_CEILING_DIRECTORIES") ?? "")
+            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
+            .Where(Path.IsPathFullyQualified)
+            .Select(directory => Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory)))
+            .ToHashSet(comparison);
+        var workspace = new DirectoryInfo(path);
+        for (var directory = workspace; directory is not null; directory = directory.Parent)
         {
+            // Match Git's search boundary before considering an ancestor's metadata.
+            if (!ReferenceEquals(directory, workspace)
+                && ceilings.Contains(Path.TrimEndingDirectorySeparator(directory.FullName)))
+                return false;
             try
             {
                 File.GetAttributes(Path.Combine(directory.FullName, ".git"));

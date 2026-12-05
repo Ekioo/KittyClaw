@@ -31,6 +31,7 @@ API and MCP history reads now use bounded pages. List responses change from bare
 ### Fixed
 
 - Complete ticket-image paste and save messages in all eight supported languages.
+- Respect Git's repository-discovery limits when inspecting worktrees, while still reporting damaged metadata inside the workspace.
 - Preserve image attachment links in ticket descriptions and discussions when transferring tickets between projects.
 - Keep drafts editable during session restoration and preserve the selected conversation model while background discovery completes.
 - Allow access to column execution history beyond the previous 200-entry cutoff.

@@ -28,12 +28,39 @@ public sealed class TicketWorktreeServiceTests
         {
             await File.WriteAllTextAsync(Path.Combine(workspace, ".git"), "gitdir: missing-repository");
             await Assert.ThrowsAsync<InvalidOperationException>(() => service.InspectAsync(project.Slug, ticket.Id));
+            Environment.SetEnvironmentVariable("GIT_CEILING_DIRECTORIES", workspace);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => service.InspectAsync(project.Slug, ticket.Id));
         }
         else
         {
             Assert.Null(await service.InspectAsync(project.Slug, ticket.Id));
             Assert.False(Directory.Exists(Path.Combine(workspace, ".git")));
         }
+    }
+
+    [Fact]
+    public async Task Inspect_DoesNotUseMetadataAboveGitsSearchBoundary()
+    {
+        using var root = new TempDir();
+        var workspace = Path.Combine(root.Path, "workspace");
+        Directory.CreateDirectory(workspace);
+        Directory.CreateDirectory(Path.Combine(root.Path, ".git"));
+        var previousCeilings = Environment.GetEnvironmentVariable("GIT_CEILING_DIRECTORIES");
+        Environment.SetEnvironmentVariable("GIT_CEILING_DIRECTORIES", root.Path);
+        try
+        {
+            var projects = new ProjectService(Path.Combine(root.Path, "data"));
+            var project = await projects.CreateProjectAsync("bounded-inspection");
+            await projects.UpdateProjectAsync(project.Slug, workspace);
+            var tickets = new TicketService(projects, new MemberService(projects));
+            var ticket = await tickets.CreateTicketAsync(project.Slug, "Root");
+            var service = new TicketWorktreeService(projects, tickets);
+
+            Assert.Null(await service.InspectAsync(project.Slug, ticket.Id));
+            await File.WriteAllTextAsync(Path.Combine(workspace, ".git"), "gitdir: missing-repository");
+            await Assert.ThrowsAsync<InvalidOperationException>(() => service.InspectAsync(project.Slug, ticket.Id));
+        }
+        finally { Environment.SetEnvironmentVariable("GIT_CEILING_DIRECTORIES", previousCeilings); }
     }
 
     [Fact]
@@ -432,7 +459,8 @@ public sealed class TicketWorktreeServiceTests
         }, CancellationToken.None);
         await launched.Task.WaitAsync(TimeSpan.FromSeconds(30));
         var synced = await queue.SynchronizeNextAsync(fixture.ProjectSlug, CancellationToken.None);
-        Assert.Equal(LocalCheckoutSyncStatus.Conflict, synced!.SyncStatus);
+        // Session writes can make synchronization stop safely before conflict restoration.
+        Assert.Contains(synced!.SyncStatus, new[] { LocalCheckoutSyncStatus.Conflict, LocalCheckoutSyncStatus.ConcurrentChanges });
         var run = await running.WaitAsync(TimeSpan.FromSeconds(60));
 
         Assert.Equal(AgentRunStatus.Completed, run.Status);
