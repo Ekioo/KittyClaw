@@ -49,7 +49,7 @@
             <input class="create-input" @bind="_title" @bind:event="oninput" placeholder="@L["TicketTitlePlaceholder"]" />
 
             <label class="field-label">@L["DescriptionMarkdown"]</label>
-            <textarea @ref="_descTextarea" class="create-textarea" @bind="_description" @bind:event="oninput" placeholder="@L["DescriptionPlaceholder"]"></textarea>
+            <textarea @ref="_descTextarea" class="create-textarea" @bind="_description" @bind:event="oninput" readonly="@_creating" placeholder="@L["DescriptionPlaceholder"]"></textarea>
 
             <label class="field-label">@L["Priority"]</label>
             <div class="priority-picker">
@@ -280,7 +280,11 @@
             _draftLoaded = true;
             _escHandle = EscapeStack.PushWithFocus(JS,
                 () => InvokeAsync(CloseAsync));
-            try { await JS.InvokeVoidAsync("attachImagePaste", _descTextarea, "/api/images"); }
+            try
+            {
+                await JS.InvokeVoidAsync("ticketDescriptionImages.attach", _descTextarea, DraftKey, TicketImageFormat.MaximumBytes,
+                    L["TicketImagePasteRejected"], L["TicketImageDraftStorageFailed"]);
+            }
             catch (Exception ex)
             {
                 Logger.LogWarning(ex, "Image paste initialization failed");
@@ -425,6 +429,7 @@
 
     private async Task CloseAsync()
     {
+        if (_creating) return;
         StopIntake();
         await SaveDraftAsync();
         await OnClosed.InvokeAsync();
@@ -453,18 +458,27 @@
         _creating = true;
         _creationError = null;
         Ticket ticket;
+        var description = _description.Trim();
+        await using var clipboard = new DescriptionImageClipboard(JS, _descTextarea);
+        var images = clipboard.Read(description);
         try
         {
-        var status = Columns[0].Name;
-        ticket = await TicketService.CreateTicketAsync(
-            Slug, _title.Trim(), _description.Trim(),
-            status: status,
-            labelIds: _labelIds,
-            priority: _priority,
-            parentId: SubKanbanParentId,
-            pipelineId: SelectedPipelineId,
-            columnId: Columns[0].Id,
-            acceptanceCriteria: _acceptanceCriteria);
+            ticket = await TicketService.CreateTicketAsync(
+                Slug, _title.Trim(), description,
+                status: Columns[0].Name,
+                labelIds: _labelIds,
+                priority: _priority,
+                parentId: SubKanbanParentId,
+                pipelineId: SelectedPipelineId,
+                columnId: Columns[0].Id,
+                acceptanceCriteria: _acceptanceCriteria,
+                descriptionImages: images);
+        }
+        catch (Exception ex) when (images.Count > 0 && ex is JSException or IOException or ArgumentException or AttachmentTooLargeException)
+        {
+            Logger.LogWarning(ex, "Pasted ticket images could not be saved for {Project}", Slug);
+            _creationError = L["TicketImageSaveFailed"];
+            return;
         }
         catch (Exception ex)
         {
@@ -478,6 +492,7 @@
         {
             await JS.InvokeVoidAsync("ticketDraft.clear", ConversationDraftKey);
             await JS.InvokeVoidAsync("ticketDraft.clear", DraftKey);
+            await JS.InvokeVoidAsync("ticketDescriptionImages.clearDraft", _descTextarea, DraftKey);
         }
         catch (Exception ex) { Logger.LogWarning(ex, "Ticket draft cleanup failed"); }
         await OnCreated.InvokeAsync(ticket);

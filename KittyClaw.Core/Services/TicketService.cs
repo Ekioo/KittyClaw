@@ -703,11 +703,14 @@ public class TicketService
         string status = "Backlog", List<int>? labelIds = null,
         TicketPriority priority = TicketPriority.NiceToHave, string? assignedTo = null,
         int? parentId = null, int? pipelineId = null, int? columnId = null,
-        bool blocksParent = true, List<string>? acceptanceCriteria = null)
+        bool blocksParent = true, List<string>? acceptanceCriteria = null, IReadOnlyList<TicketDescriptionImage>? descriptionImages = null)
     {
         if (string.IsNullOrWhiteSpace(createdBy))
             throw new InvalidOperationException("Le champ 'createdBy' est requis.");
         foreach (var text in acceptanceCriteria ?? []) ValidateAcceptanceCriterion(new(text));
+        await using var images = descriptionImages is { Count: > 0 }
+            ? await new TicketAttachmentService(_projectService).PrepareDescriptionAsync(description, descriptionImages, createdBy)
+            : null;
         var creationGate = _creationGates.GetOrAdd(projectSlug, _ => new SemaphoreSlim(1, 1));
         await creationGate.WaitAsync();
         try
@@ -719,6 +722,7 @@ public class TicketService
         await EnsureLabelTablesAsync(db);
         await EnsureAssignedToColumnAsync(db);
         await EnsureParentIdColumnAsync(db);
+        if (images is not null) await TicketAttachmentService.EnsureSchemaAsync(db);
         // Reject unknown statuses so the ticket is never created into a column the board
         // cannot render (invisible ticket). Canonical name matches BoardColumns.Name.
         var column = await RequireColumnAsync(db, status, pipelineId, columnId);
@@ -759,6 +763,7 @@ public class TicketService
         await using var tx = await db.Database.BeginTransactionAsync();
         db.Tickets.Add(ticket);
         await db.SaveChangesAsync();
+        if (images is not null) ticket.Description = images.Apply(db, projectSlug, ticket.Id, description);
         db.ActivityEntries.Add(new ActivityEntry
         {
             TicketId = ticket.Id,
@@ -766,6 +771,7 @@ public class TicketService
             Text = "a créé le ticket"
         });
         await db.SaveChangesAsync();
+        images?.Publish();
         await tx.CommitAsync();
         TicketCreated?.Invoke(projectSlug, ticket.Id);
         return ticket;
@@ -917,13 +923,22 @@ public class TicketService
         => UpdateTicketCoreAsync(projectSlug, ticketId, title, description, author, priority, assignedTo,
             status, expectedStatus, pipelineId, columnId, blocksParent, enforceRouting, comment);
 
+    public async Task<(Ticket? Ticket, string[] AttachmentIds)> UpdateDescriptionAsync(string slug, int ticketId,
+        string description, IReadOnlyList<TicketDescriptionImage> descriptionImages, string author = "owner")
+    {
+        await using var images = await new TicketAttachmentService(_projectService)
+            .PrepareDescriptionAsync(description, descriptionImages, author);
+        var ticket = await UpdateTicketCoreAsync(slug, ticketId, description: description, author: author, descriptionImages: images);
+        return (ticket, ticket is null ? [] : images?.AttachmentIds ?? []);
+    }
+
     internal Task<Ticket?> ApplyJevProposalAsync(string slug, int ticketId, int targetColumnId,
         DateTime expectedUpdatedAt, Func<TodoDbContext, Ticket, Task> atomicDecision, string author = "owner", string? comment = null) =>
         UpdateTicketCoreAsync(slug, ticketId, author: author, columnId: targetColumnId,
             enforceRouting: true, expectedUpdatedAt: expectedUpdatedAt, atomicDecision: atomicDecision, comment: comment);
 
     private async Task<Ticket?> UpdateTicketCoreAsync(string projectSlug, int ticketId, string? title = null, string? description = null, string author = "owner", TicketPriority? priority = null, string? assignedTo = null, string? status = null, string? expectedStatus = null, int? pipelineId = null, int? columnId = null, bool? blocksParent = null, bool enforceRouting = false, string? comment = null, DateTime? expectedUpdatedAt = null,
-        Func<TodoDbContext, Ticket, Task>? atomicDecision = null)
+        Func<TodoDbContext, Ticket, Task>? atomicDecision = null, TicketAttachmentService.PreparedDescriptionImages? descriptionImages = null)
     {
         if (string.IsNullOrWhiteSpace(author))
             throw new InvalidOperationException("Le champ 'author' est requis.");
@@ -935,8 +950,11 @@ public class TicketService
         await EnsureActivityTableAsync(db);
         await EnsureAssignedToColumnAsync(db);
         await EnsureScheduleColumnsAsync(db);
+        if (descriptionImages is not null) await TicketAttachmentService.EnsureSchemaAsync(db);
+        await using var imageTransaction = descriptionImages is null ? null : await db.Database.BeginTransactionAsync();
         var ticket = await db.Tickets.FindAsync(ticketId);
         if (ticket is null) return null;
+        if (descriptionImages is not null) description = descriptionImages.Apply(db, projectSlug, ticketId, description!);
         BoardColumn? destination = null;
         if (columnId is not null)
         {
@@ -1082,6 +1100,11 @@ public class TicketService
         if (destination is not null && db.Entry(ticket).Property(t => t.ColumnId).OriginalValue != ticket.ColumnId)
             await ColumnExecutionService.SupersedeForManualMoveAsync(db, ticketId);
         await db.SaveChangesAsync();
+        if (imageTransaction is not null)
+        {
+            descriptionImages!.Publish();
+            await imageTransaction.CommitAsync();
+        }
         if (decisionTransaction is not null) await decisionTransaction.CommitAsync();
         // Signal AFTER commit: the engine can only ever observe the fully-written state.
         if (oldStatus is not null)

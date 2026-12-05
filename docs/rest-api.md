@@ -4,6 +4,9 @@
 `POST /api/projects/{slug}/tickets/{id}/attachments` (`file` and `author`).
 The response is HTTP 201 with attachment metadata and a download URL.
 Matching GET routes list and download files up to 100 MiB.
+Use `?inline=true` to append an image attachment to a ticket description.
+The response includes its Markdown and preview URL. See
+[images in descriptions](./ticket-attachments.md#images-in-descriptions).
 
 Parent association (`PUT /api/projects/{slug}/tickets/{id}/parent`) accepts
 `{"parentId":123,"focus":true}` to highlight the associated card in that parent's

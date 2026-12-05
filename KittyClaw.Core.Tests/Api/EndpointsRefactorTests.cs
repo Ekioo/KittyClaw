@@ -36,6 +36,7 @@ public sealed class EndpointsRefactorTests : IClassFixture<EndpointsRefactorTest
         "POST /api/projects/{slug}/tickets/{id}/attachments",
         "GET /api/projects/{slug}/tickets/{id}/attachments",
         "GET /api/projects/{slug}/tickets/{id}/attachments/{attachmentId}",
+        "GET /api/projects/{slug}/tickets/{id}/attachments/{attachmentId}/preview",
         "DELETE /api/projects/{slug}/tickets/{id}/attachments/{attachmentId}",
         "POST /api/projects/{slug}/tickets/{id}/attachments/{attachmentId}/reveal",
         // Columns
@@ -227,6 +228,7 @@ public sealed class EndpointsRefactorTests : IClassFixture<EndpointsRefactorTest
         ["POST /api/projects/{slug}/tickets/{id}/attachments"] = "Attachments",
         ["GET /api/projects/{slug}/tickets/{id}/attachments"] = "Attachments",
         ["GET /api/projects/{slug}/tickets/{id}/attachments/{attachmentId}"] = "Attachments",
+        ["GET /api/projects/{slug}/tickets/{id}/attachments/{attachmentId}/preview"] = "Attachments",
         ["DELETE /api/projects/{slug}/tickets/{id}/attachments/{attachmentId}"] = "Attachments",
         ["POST /api/projects/{slug}/tickets/{id}/attachments/{attachmentId}/reveal"] = "Attachments",
         ["POST /api/projects/{slug}/pipeline-kits/analyze"] = "Pipelines",

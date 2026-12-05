@@ -14,6 +14,19 @@ namespace KittyClaw.Web.Api;
 [McpServerToolType]
 public sealed class McpManagementTools(IServiceProvider services, ProjectService projects)
 {
+    [McpServerTool(Name = "insert_ticket_image", ReadOnly = false, Destructive = false, Idempotent = false)]
+    [Description("Attach a PNG, JPEG, GIF or WebP up to 10 MiB and append it as a Markdown image in the existing ticket description. Returns the attachment id, download URL, preview URL and Markdown. Reuse an idempotency key to retry without appending the image twice.")]
+    public Task<JsonElement> InsertTicketImage(
+        [Description("Project slug from list_projects.")] string project,
+        [Description("Ticket id.")] int id,
+        [Description("Image filename, used as the alternate text.")] string fileName,
+        [Description("Standard base64 of the image bytes, without a data URL prefix.")] string contentBase64,
+        [Description("Name of the person or agent adding the image.")] string author = "owner",
+        [Description("Stable key for retries of the same upload.")] string? idempotencyKey = null,
+        CancellationToken cancellationToken = default) =>
+        ExecuteAsync(project, () => Endpoints.HandleInsertTicketImage(project, id, fileName, author, contentBase64, idempotencyKey,
+            services.GetRequiredService<TicketAttachmentService>(), services.GetRequiredService<BoardUpdateNotifier>(), cancellationToken));
+
     [McpServerTool(Name = "apply_ticket_improvement", ReadOnly = false, Destructive = true, Idempotent = false)]
     [Description("Atomically apply a reviewed ticket description and acceptance criteria. Supply author and expectedUpdatedAt equal to ticketUpdatedAt returned by analyze_ticket_improvement. A changed ticket is rejected (409) with no partial writes. Preserves unchanged criteria and their evidence. Does not run a model or create subtickets.")]
     public Task<JsonElement> ApplyTicketImprovement(string project, int id, ApplyTicketImprovementRequest request) =>

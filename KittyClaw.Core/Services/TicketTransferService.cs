@@ -134,12 +134,15 @@ public sealed class TicketTransferService(
                 foreach (var ticket in transferTickets)
                 {
                     await ExecuteAsync(connection, transaction, """
-                        INSERT INTO target.TicketAttachments (Id, TicketId, FileName, Size, Author, CreatedAt, Sha256, IdempotencyKeyHash, CommentId, DeletedAt)
-                        SELECT Id, TicketId, FileName, Size, Author, CreatedAt, Sha256, IdempotencyKeyHash, CommentId, DeletedAt FROM TicketAttachments WHERE TicketId = $id
+                        INSERT INTO target.TicketAttachments (Id, TicketId, FileName, Size, Author, CreatedAt, Sha256, IdempotencyKeyHash, CommentId, DeletedAt, ImageContentType)
+                        SELECT Id, TicketId, FileName, Size, Author, CreatedAt, Sha256, IdempotencyKeyHash, CommentId, DeletedAt, ImageContentType FROM TicketAttachments WHERE TicketId = $id
                         """, ("$id", ticket.Id));
+                    var sourceAttachments = $"/api/projects/{sourceProject}/tickets/{ticket.Id}/attachments/";
+                    var targetAttachments = $"/api/projects/{targetProject}/tickets/{ticket.Id}/attachments/";
                     await ExecuteAsync(connection, transaction, "UPDATE target.Comments SET Content = replace(Content, $before, $after) WHERE TicketId = $id",
-                        ("$id", ticket.Id), ("$before", $"/api/projects/{sourceProject}/tickets/{ticket.Id}/attachments/"),
-                        ("$after", $"/api/projects/{targetProject}/tickets/{ticket.Id}/attachments/"));
+                        ("$id", ticket.Id), ("$before", sourceAttachments), ("$after", targetAttachments));
+                    await ExecuteAsync(connection, transaction, "UPDATE target.Tickets SET Description = replace(Description, $before, $after) WHERE Id = $id",
+                        ("$id", ticket.Id), ("$before", sourceAttachments), ("$after", targetAttachments));
                     await ExecuteAsync(connection, transaction, "DELETE FROM TicketAttachments WHERE TicketId = $id", ("$id", ticket.Id));
                 }
                 foreach (var ticket in transferTickets)

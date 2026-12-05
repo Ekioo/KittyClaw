@@ -32,6 +32,7 @@ export function formatSpeechResults(results, language, finish = false, sentenceS
 let active = null;
 
 export function attach(root) {
+    if (!root?.isConnected) return { refresh() {}, dispose() {} };
     const toggle = root.querySelector('.speech-toggle');
     const status = root.querySelector('.speech-status');
     const scope = root.closest('.conversation-input-area, .fullscreen-editor');

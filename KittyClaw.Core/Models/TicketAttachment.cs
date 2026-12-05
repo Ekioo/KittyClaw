@@ -12,6 +12,7 @@ public sealed class TicketAttachment
     public string? IdempotencyKeyHash { get; set; }
     public int? CommentId { get; set; }
     public DateTime? DeletedAt { get; set; }
+    public string? ImageContentType { get; set; }
     [System.ComponentModel.DataAnnotations.Schema.NotMapped]
     [System.Text.Json.Serialization.JsonIgnore]
     public bool Replayed { get; set; }

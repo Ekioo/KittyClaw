@@ -76,7 +76,7 @@ The original seven tools keep their names and arguments. New management tools ta
 
 | Area | Tools |
 |---|---|
-| Tickets | `update_ticket`, `schedule_ticket`, `delete_ticket`, `set_ticket_parent`, `remove_ticket_parent`, `add_ticket_dependency`, `remove_ticket_dependency`, `update_ticket_comment`, `delete_ticket_comment`, `reorder_ticket`, `transfer_ticket`, `get_ticket_evidence`, `get_ticket_brief` |
+| Tickets | `update_ticket`, `insert_ticket_image`, `schedule_ticket`, `delete_ticket`, `set_ticket_parent`, `remove_ticket_parent`, `add_ticket_dependency`, `remove_ticket_dependency`, `update_ticket_comment`, `delete_ticket_comment`, `reorder_ticket`, `transfer_ticket`, `get_ticket_evidence`, `get_ticket_brief` |
 | Projects | `create_project`, `get_project`, `update_project`, `toggle_project_pause`, `configure_local_model` |
 | Members | `create_member`, `update_member`, `delete_member` |
 | Columns | `list_columns`, `create_column`, `update_column`, `delete_column`, `reorder_column` |
@@ -90,6 +90,10 @@ The original seven tools keep their names and arguments. New management tools ta
 | Labels | `list_labels`, `create_label`, `update_label`, `delete_label`, `patch_ticket_labels` |
 | Skills | `list_project_skills`, `get_project_skill`, `create_project_skill`, `update_project_skill`, `delete_project_skill` |
 | Engine | `get_engine_health` |
+
+`insert_ticket_image` accepts base64 file bytes, attaches the image and adds its
+Markdown to the description. See [images in descriptions](ticket-attachments.md#images-in-descriptions)
+for arguments, supported formats and how to position the image.
 
 Pipeline and processor writers follow the [temporal option map](column-workflows.md#temporal-column-editor):
 set column-entry requirements before selecting a mode, request agent evidence before downstream

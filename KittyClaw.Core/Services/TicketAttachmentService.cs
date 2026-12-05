@@ -15,9 +15,13 @@ public sealed partial class TicketAttachmentService(ProjectService projects)
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Gates = new(StringComparer.OrdinalIgnoreCase);
     public static string DownloadUrl(string slug, int ticketId, string id)
         => $"/api/projects/{slug}/tickets/{ticketId}/attachments/{id}";
+    public static string PreviewUrl(string slug, int ticketId, string id)
+        => DownloadUrl(slug, ticketId, id) + "/preview";
+    public static string ImageMarkdown(string slug, TicketAttachment attachment)
+        => $"![{MarkdownLabel(attachment.FileName)}]({PreviewUrl(slug, attachment.TicketId, attachment.Id)})";
 
     internal static Task EnsureSchemaAsync(TodoDbContext db, CancellationToken ct = default)
-        => MigrationGate.RunOnceAsync(db, "TicketAttachments-v2", async context =>
+        => MigrationGate.RunOnceAsync(db, "TicketAttachments-v3", async context =>
         {
             await context.Database.ExecuteSqlRawAsync("""
                 CREATE TABLE IF NOT EXISTS TicketAttachments (
@@ -26,7 +30,7 @@ public sealed partial class TicketAttachmentService(ProjectService projects)
                     FOREIGN KEY (TicketId) REFERENCES Tickets(Id) ON DELETE CASCADE);
                 CREATE INDEX IF NOT EXISTS IX_TicketAttachments_TicketId ON TicketAttachments(TicketId);
                 """);
-            foreach (var column in new[] { "Sha256 TEXT NOT NULL DEFAULT ''", "IdempotencyKeyHash TEXT NULL", "CommentId INTEGER NULL", "DeletedAt TEXT NULL" })
+            foreach (var column in new[] { "Sha256 TEXT NOT NULL DEFAULT ''", "IdempotencyKeyHash TEXT NULL", "CommentId INTEGER NULL", "DeletedAt TEXT NULL", "ImageContentType TEXT NULL" })
                 await MigrationGate.AddColumnIfMissingAsync(context, "ALTER TABLE TicketAttachments ADD COLUMN " + column);
             await context.Database.ExecuteSqlRawAsync("CREATE UNIQUE INDEX IF NOT EXISTS IX_TicketAttachments_TicketId_IdempotencyKeyHash ON TicketAttachments(TicketId, IdempotencyKeyHash)");
         });
@@ -57,13 +61,9 @@ public sealed partial class TicketAttachmentService(ProjectService projects)
     }
 
     public async Task<TicketAttachment?> AddAsync(string slug, int ticketId, string fileName,
-        string author, Stream input, CancellationToken ct, string? idempotencyKey = null)
+        string author, Stream input, CancellationToken ct, string? idempotencyKey = null, bool inlineImage = false)
     {
-        if (string.IsNullOrWhiteSpace(author) || author.Length > 120 || author.Any(char.IsControl))
-            throw new ArgumentException("A valid author is required.");
-        fileName = fileName.Replace('\\', '/').Split('/').Last().Trim();
-        if (string.IsNullOrWhiteSpace(fileName) || fileName is "." or ".." || fileName.Length > 240 || fileName.Any(char.IsControl))
-            throw new ArgumentException("A valid file name is required.");
+        (fileName, author) = NormalizeUpload(fileName, author);
         if (idempotencyKey is not null && !Regex.IsMatch(idempotencyKey, "^[A-Za-z0-9._:-]{1,128}$"))
             throw new ArgumentException("Idempotency-Key must contain 1-128 ASCII letters, digits, dots, underscores, colons or hyphens.");
         await using var lease = await AcquireLifecycleAsync(ct);
@@ -72,24 +72,80 @@ public sealed partial class TicketAttachmentService(ProjectService projects)
         await EnsureSchemaAsync(db, ct);
         var ticket = await db.Tickets.FindAsync([ticketId], ct);
         if (ticket is null) return null;
-        var attachment = new TicketAttachment { Id = Guid.NewGuid().ToString("N"), TicketId = ticketId, FileName = fileName, Author = author.Trim(),
-            IdempotencyKeyHash = idempotencyKey is null ? null : Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(idempotencyKey))) };
-        var staging = BlobPath(attachment.Id) + ".part";
-        var final = BlobPath(attachment.Id);
-        var finalCreated = false;
-        var committed = false;
-        var commitAttempted = false;
+        using var prepared = await PrepareAsync(fileName, author, input, inlineImage, ct);
+        var attachment = prepared.Attachment;
+        attachment.TicketId = ticketId;
+        attachment.IdempotencyKeyHash = idempotencyKey is null ? null : Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(idempotencyKey)));
+        if (attachment.IdempotencyKeyHash is not null)
+        {
+            var existing = await db.TicketAttachments.FirstOrDefaultAsync(a => a.TicketId == ticketId && a.IdempotencyKeyHash == attachment.IdempotencyKeyHash, ct);
+            if (existing is not null)
+            {
+                if (existing.FileName != attachment.FileName || existing.Author != attachment.Author || existing.Size != attachment.Size ||
+                    existing.Sha256 != attachment.Sha256 || existing.ImageContentType != attachment.ImageContentType)
+                    throw new AttachmentIdempotencyConflictException();
+                if (existing.DeletedAt is not null) throw new AttachmentGoneException();
+                if (!File.Exists(BlobPath(existing.Id))) throw new IOException("The recorded attachment file is unavailable.");
+                existing.Replayed = true;
+                return existing;
+            }
+        }
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await db.Entry(ticket).ReloadAsync(ct);
+        if (db.Entry(ticket).State == EntityState.Detached) return null;
+        if (inlineImage)
+        {
+            var image = ImageMarkdown(slug, attachment);
+            ticket.Description = string.IsNullOrEmpty(ticket.Description) ? image : ticket.Description + "\n\n" + image;
+        }
+        else
+        {
+            var comment = new Comment { TicketId = ticketId, Author = attachment.Author,
+                Content = AttachmentComment(slug, attachment) };
+            db.Comments.Add(comment);
+            await db.SaveChangesAsync(ct);
+            attachment.CommentId = comment.Id;
+        }
+        ticket.UpdatedAt = DateTime.UtcNow;
+        db.TicketAttachments.Add(attachment);
+        await db.SaveChangesAsync(ct);
+        prepared.Publish();
+        prepared.PreserveOnDispose();
+        await transaction.CommitAsync(CancellationToken.None);
+        return attachment;
+    }
+
+    private static (string FileName, string Author) NormalizeUpload(string fileName, string author)
+    {
+        if (string.IsNullOrWhiteSpace(author) || author.Length > 120 || author.Any(char.IsControl))
+            throw new ArgumentException("A valid author is required.");
+        fileName = fileName.Replace('\\', '/').Split('/').Last().Trim();
+        if (string.IsNullOrWhiteSpace(fileName) || fileName is "." or ".." || fileName.Length > 240 || fileName.Any(char.IsControl))
+            throw new ArgumentException("A valid file name is required.");
+        return (fileName, author.Trim());
+    }
+
+    private async Task<PreparedAttachment> PrepareAsync(string fileName, string author, Stream input, bool image, CancellationToken ct)
+    {
+        var attachment = new TicketAttachment { Id = Guid.NewGuid().ToString("N"), FileName = fileName, Author = author };
+        var prepared = new PreparedAttachment(attachment, BlobPath(attachment.Id));
         try
         {
+            var maximumBytes = image ? TicketImageFormat.MaximumBytes : MaximumBytes;
+            var header = image ? new byte[TicketImageFormat.HeaderLength] : [];
+            var headerLength = 0;
             using var digest = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-            await using (var output = new FileStream(staging, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, true))
+            await using (var output = new FileStream(prepared.Staging, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, true))
             {
                 var buffer = new byte[81920];
                 int length;
                 while ((length = await input.ReadAsync(buffer, ct)) > 0)
                 {
                     attachment.Size += length;
-                    if (attachment.Size > MaximumBytes) throw new AttachmentTooLargeException();
+                    if (attachment.Size > maximumBytes) throw new AttachmentTooLargeException();
+                    var headerBytes = Math.Min(length, header.Length - headerLength);
+                    buffer.AsSpan(0, headerBytes).CopyTo(header.AsSpan(headerLength));
+                    headerLength += headerBytes;
                     digest.AppendData(buffer, 0, length);
                     await output.WriteAsync(buffer.AsMemory(0, length), ct);
                 }
@@ -97,41 +153,38 @@ public sealed partial class TicketAttachmentService(ProjectService projects)
                 output.Flush(flushToDisk: true);
             }
             if (attachment.Size == 0) throw new ArgumentException("The file is empty.");
-            attachment.Sha256 = Convert.ToHexStringLower(digest.GetHashAndReset());
-            if (attachment.IdempotencyKeyHash is not null)
+            if (image)
             {
-                var existing = await db.TicketAttachments.FirstOrDefaultAsync(a => a.TicketId == ticketId && a.IdempotencyKeyHash == attachment.IdempotencyKeyHash, ct);
-                if (existing is not null)
-                {
-                    if (existing.FileName != attachment.FileName || existing.Author != attachment.Author || existing.Size != attachment.Size || existing.Sha256 != attachment.Sha256)
-                        throw new AttachmentIdempotencyConflictException();
-                    if (existing.DeletedAt is not null) throw new AttachmentGoneException();
-                    if (!File.Exists(BlobPath(existing.Id))) throw new IOException("The recorded attachment file is unavailable.");
-                    existing.Replayed = true;
-                    return existing;
-                }
+                prepared.Extension = TicketImageFormat.SniffExtension(header.AsSpan(0, headerLength))
+                    ?? throw new ArgumentException("The attachment must be a PNG, JPEG, GIF or WebP image.");
+                attachment.ImageContentType = prepared.Extension == "jpg" ? "image/jpeg" : "image/" + prepared.Extension;
             }
-            await using var transaction = await db.Database.BeginTransactionAsync(ct);
-            var comment = new Comment { TicketId = ticketId, Author = attachment.Author,
-                Content = AttachmentComment(slug, attachment) };
-            db.Comments.Add(comment);
-            ticket.UpdatedAt = DateTime.UtcNow;
-            await db.SaveChangesAsync(ct);
-            attachment.CommentId = comment.Id;
-            db.TicketAttachments.Add(attachment);
-            await db.SaveChangesAsync(ct);
-            File.Move(staging, final);
-            finalCreated = true;
-            // An uncertain commit must retain the blob; GC later resolves metadata versus bytes.
-            commitAttempted = true;
-            await transaction.CommitAsync(CancellationToken.None);
-            committed = true;
-            return attachment;
+            attachment.Sha256 = Convert.ToHexStringLower(digest.GetHashAndReset());
+            return prepared;
         }
-        finally
+        catch { prepared.Dispose(); throw; }
+    }
+
+    internal sealed class PreparedAttachment(TicketAttachment attachment, string path) : IDisposable
+    {
+        public TicketAttachment Attachment { get; } = attachment;
+        public string Staging { get; } = path + ".part";
+        public string? Extension { get; set; }
+        private bool _published, _preserve;
+
+        public void Publish()
         {
-            File.Delete(staging);
-            if (finalCreated && !committed && !commitAttempted) File.Delete(final);
+            File.Move(Staging, path);
+            _published = true;
+        }
+
+        // After attempting a database commit, cleanup can reconcile an uncertain outcome.
+        public void PreserveOnDispose() => _preserve = true;
+
+        public void Dispose()
+        {
+            TryDeleteBlob(Staging);
+            if (_published && !_preserve) TryDeleteBlob(path);
         }
     }
 
@@ -159,14 +212,15 @@ public sealed partial class TicketAttachmentService(ProjectService projects)
         await using var lease = await AcquireLifecycleAsync(ct);
         await using var db = projects.GetProjectDb(slug);
         await EnsureSchemaAsync(db, ct);
+        await TicketService.EnsureActivityTableAsync(db);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var attachment = await db.TicketAttachments.FirstOrDefaultAsync(a => a.Id == id && a.TicketId == ticketId && db.Tickets.Any(t => t.Id == ticketId), ct);
         if (attachment is null) return false;
         if (attachment.DeletedAt is null)
         {
-            await TicketService.EnsureActivityTableAsync(db);
             attachment.DeletedAt = DateTime.UtcNow;
             var comment = attachment.CommentId is int commentId ? await db.Comments.FirstOrDefaultAsync(c => c.Id == commentId && c.TicketId == ticketId, ct) : null;
-            if (comment is null && attachment.CommentId is null)
+            if (comment is null && attachment.CommentId is null && attachment.ImageContentType is null)
             {
                 var url = DownloadUrl(slug, ticketId, id);
                 comment = await db.Comments.FirstOrDefaultAsync(c => c.TicketId == ticketId && c.Author == attachment.Author
@@ -175,10 +229,17 @@ public sealed partial class TicketAttachmentService(ProjectService projects)
             if (comment is not null && comment.Content == AttachmentComment(slug, attachment)) comment.Content = "Attachment removed.";
             var ticket = await db.Tickets.FindAsync([ticketId], ct);
             if (ticket is null) return false;
+            if (attachment.ImageContentType is not null && ticket.Description is { } description)
+            {
+                var image = ImageMarkdown(slug, attachment);
+                ticket.Description = description.Replace("\n\n" + image, "", StringComparison.Ordinal)
+                    .Replace(image, "", StringComparison.Ordinal);
+            }
             ticket.UpdatedAt = DateTime.UtcNow;
             db.ActivityEntries.Add(new ActivityEntry { TicketId = ticketId, Author = author.Trim(), Text = "Removed attachment " + attachment.FileName });
             await db.SaveChangesAsync(ct);
         }
+        await transaction.CommitAsync(CancellationToken.None);
         TryDeleteBlob(BlobPath(id));
         return true;
     }
@@ -191,10 +252,13 @@ public sealed partial class TicketAttachmentService(ProjectService projects)
     }
 
     private static string AttachmentComment(string slug, TicketAttachment attachment)
+        => $"Attachment: [{MarkdownLabel(attachment.FileName)}]({DownloadUrl(slug, attachment.TicketId, attachment.Id)})";
+
+    private static string MarkdownLabel(string fileName)
     {
         var label = new StringBuilder();
-        foreach (var rune in attachment.FileName.EnumerateRunes()) label.Append($"&#{rune.Value};");
-        return $"Attachment: [{label}]({DownloadUrl(slug, attachment.TicketId, attachment.Id)})";
+        foreach (var rune in fileName.EnumerateRunes()) label.Append($"&#{rune.Value};");
+        return label.ToString();
     }
 
     public string BlobPath(string id)

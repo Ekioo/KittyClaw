@@ -32,7 +32,7 @@ internal static class AgentApiPolicy
         if (!match.Success || grant.Projects?.Contains(match.Groups[1].Value, StringComparer.Ordinal) != true) return false;
         var suffix = match.Groups[2].Value;
         if (method == "GET")
-            return Regex.IsMatch(suffix, @"^(|/columns|/labels|/members|/tickets(?:/[0-9]+(?:/(?:activity|evidence|brief|attachments(?:/[a-f0-9]{32})?))?)?)$");
+            return Regex.IsMatch(suffix, @"^(|/columns|/labels|/members|/tickets(?:/[0-9]+(?:/(?:activity|evidence|brief|attachments(?:/[a-f0-9]{32}(?:/preview)?)?))?)?)$");
         if (!grant.Write) return false;
         // Cross-project transfers, provider execution, secrets and configuration are never implicit ticket rights.
         return method switch

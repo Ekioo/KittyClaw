@@ -450,7 +450,7 @@ public static partial class Endpoints
                 if (bytes.LongLength > ChatImageMaxBytes)
                     return (null, $"image too large (max {ChatImageMaxBytes} bytes)");
 
-                var ext = SniffImageExtension(bytes);
+                var ext = TicketImageFormat.SniffExtension(bytes);
                 var expectedExtension = img.Mime.ToLowerInvariant() switch
                 {
                     "image/jpeg" => "jpg",
