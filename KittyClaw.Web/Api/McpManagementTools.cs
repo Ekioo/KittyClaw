@@ -200,7 +200,8 @@ public sealed class McpManagementTools(IServiceProvider services, ProjectService
     public Task<JsonElement> ConfigureLocalModel(
         [Description("Project slug from list_projects.")] string project,
         [Description("Fields for this operation.")] SaveLocalModelConfigRequest request) =>
-        ExecuteAsync(project, () => Endpoints.HandleConfigureLocalModel(project, request, services.GetRequiredService<ProjectService>()));
+        ExecuteAsync(project, () => Endpoints.HandleConfigureLocalModel(project, request,
+            services.GetRequiredService<ProjectService>(), services.GetRequiredService<ConversationModelCatalog>()));
 
     [McpServerTool(Name = "create_member", ReadOnly = false, Destructive = false, Idempotent = false)]
     [Description("Create a project member.")]

@@ -255,7 +255,9 @@ builder.Services.AddSingleton<ProjectUpdateReviewService>();
 builder.Services.AddHostedService<ProjectUpdateReviewEngine>();
 builder.Services.AddSingleton<KittyClaw.Web.Services.AgentRunsState>();
 builder.Services.AddHttpClient();
-builder.Services.AddHttpClient<KittyClaw.Web.Services.ConversationModelCatalog>();
+builder.Services.AddHttpClient(nameof(KittyClaw.Web.Services.ConversationModelCatalog));
+builder.Services.AddSingleton<KittyClaw.Web.Services.ConversationModelCatalog>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<KittyClaw.Web.Services.ConversationModelCatalog>());
 builder.Services.AddHttpClient("KittyClawLocal", (sp, http) =>
 {
     var server = sp.GetRequiredService<Microsoft.AspNetCore.Hosting.Server.IServer>();

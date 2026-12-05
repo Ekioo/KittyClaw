@@ -64,4 +64,4 @@ The Ollama Anthropic-compat layer does not support: token counting, prompt cachi
 
 ## Architecture note
 
-One Ollama endpoint (base URL) is configured per project. All members in that project that use an Ollama model share the same base URL. Model discovery calls `{baseUrl}/api/tags` via the `GET /api/projects/{slug}/ollama-models` endpoint.
+One Ollama endpoint (base URL) is configured per project. All members in that project that use an Ollama model share the same base URL. After HTTP startup, KittyClaw reads `{baseUrl}/api/tags` once per configured endpoint and shares the results between projects using the same address. `GET /api/projects/{slug}/ollama-models` returns the cached list. Use the discovery button in Project settings or pass `?refresh=true` to refresh it explicitly.

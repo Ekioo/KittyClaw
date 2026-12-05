@@ -7,11 +7,11 @@ namespace KittyClaw.Core.Automation;
 /// <summary>Availability of the `claude` CLI, which also carries DeepSeek and Ollama dispatches.</summary>
 public static class ClaudeCli
 {
-    private static readonly ConcurrentDictionary<string, bool> Probed = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<string, Lazy<bool>> Probed = new(StringComparer.OrdinalIgnoreCase);
 
     public static bool IsInstalled =>
         Probed.GetOrAdd(ProcessLifecycleManager.ClaudeBinary,
-            binary => ProcessRunner.ProbeSync(binary, "--version", TimeSpan.FromSeconds(5)));
+            binary => new Lazy<bool>(() => ProcessRunner.ProbeSync(binary, "--version", TimeSpan.FromSeconds(5)))).Value;
 }
 
 /// <summary>One provider section of a model picker.</summary>
@@ -34,6 +34,8 @@ public sealed record ModelGroup(
 
 public static class ModelGroups
 {
+    public const string OllamaLabel = "Local (Ollama)";
+
     /// <summary>Logo file name (under img/models) identifying the model vendor.</summary>
     public static string Icon(string? model)
     {
@@ -88,7 +90,7 @@ public static class ModelGroups
             new("Mistral Vibe", Or(fake, mistral, "devstral-2"), fake || MistralCli.IsInstalled, MistralCli.IsMistralModel),
             new("DeepSeek", Or(fake, deepSeek, "deepseek-v4"), claudeInstalled, DeepSeekModelCatalog.IsDeepSeekModel),
             new("GitHub Copilot", copilot, fake || CopilotCli.IsInstalled, CopilotCli.IsCopilotModel),
-            new("Local (Ollama)", Or(fake, ollama, "llama3"), true),
+            new(OllamaLabel, Or(fake, ollama, "llama3"), true),
         ];
     }
 }

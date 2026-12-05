@@ -33,7 +33,7 @@ public static class GrokCli
     // takes precedence whenever it works, so older or account-specific ids remain available.
     internal static readonly IReadOnlyList<string> FallbackModels = new[] { "grok-4.7", "grok-4.6", "grok-4.5" };
 
-    private static Task<IReadOnlyList<string>>? _modelsTask;
+    private static Lazy<Task<IReadOnlyList<string>>> _models = new(QueryModelsAsync);
 
     /// <summary>
     /// Lists the model ids the installed grok CLI offers, by parsing `grok models` output.
@@ -42,7 +42,7 @@ public static class GrokCli
     public static Task<IReadOnlyList<string>> ListModelsAsync()
     {
         if (!IsInstalled) return Task.FromResult<IReadOnlyList<string>>(Array.Empty<string>());
-        return _modelsTask ??= QueryModelsAsync();
+        return _models.Value;
     }
 
     private static async Task<IReadOnlyList<string>> QueryModelsAsync()
@@ -125,6 +125,6 @@ public static class GrokCli
     internal static void ResetForTests()
     {
         _binary = new Lazy<string?>(ResolveBinary);
-        _modelsTask = null;
+        _models = new(QueryModelsAsync);
     }
 }

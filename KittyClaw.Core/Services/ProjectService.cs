@@ -86,6 +86,22 @@ public partial class ProjectService
         return projects;
     }
 
+    public async Task<string?> GetLocalModelBaseUrlAsync(string slug)
+    {
+        await EnsureRegistryInitializedAsync();
+        await using var db = new RegistryDbContext(_registryPath);
+        return await db.Projects.Where(project => project.Slug == slug)
+            .Select(project => project.LocalModelBaseUrl).FirstOrDefaultAsync();
+    }
+
+    public async Task<List<string>> ListLocalModelBaseUrlsAsync()
+    {
+        await EnsureRegistryInitializedAsync();
+        await using var db = new RegistryDbContext(_registryPath);
+        return await db.Projects.Where(project => project.LocalModelBaseUrl != null)
+            .Select(project => project.LocalModelBaseUrl!).Distinct().ToListAsync();
+    }
+
     public async Task<Project> CreateProjectAsync(string name)
     {
         var slug = SlugRegex().Replace(name.ToLowerInvariant(), "-").Trim('-');

@@ -3,6 +3,7 @@
 @using KittyClaw.Core.Services
 @using KittyClaw.Core.Automation
 @inject ProjectService ProjectService
+@inject ConversationModelCatalog ModelCatalog
 @inject RunWorkingFilesService WorkingFiles
 @inject MemberService MemberService
 @inject LabelService LabelService
@@ -853,9 +854,8 @@ else
         _discoveredModels.Clear();
         try
         {
-            await ProjectService.SaveLocalModelConfigAsync(Slug, _localModelBaseUrl, null);
-            var models = await NewHttp().GetFromJsonAsync<List<string>>($"/api/projects/{Slug}/ollama-models");
-            _discoveredModels = models ?? new();
+            var project = await ProjectService.SaveLocalModelConfigAsync(Slug, _localModelBaseUrl, null);
+            _discoveredModels = (await ModelCatalog.RefreshOllamaModelsAsync(project?.LocalModelBaseUrl)).ToList();
             if (_discoveredModels.Count == 0)
                 _localModelsError = L["NoModelsFound"];
         }
