@@ -4,6 +4,42 @@ All notable changes to KittyClaw.
 
 ## [Unreleased]
 
+## [v0.34] — 2026-12-05
+
+Add ticket images and make agent conversations load faster.
+
+### Highlights
+
+Paste images into ticket descriptions, or attach and insert them through REST and MCP. Assisted ticket creation now exposes model and image controls. Instruction chat opens with recent history, accepts drafts while restoring the session, and loads older messages on demand. A shared model catalog discovers providers after startup and caches Ollama results across projects.
+
+API and MCP history reads now use bounded pages. List responses change from bare arrays to `{ items, pagination }`; clients must read the new envelope and follow its navigation metadata. Ticket details default to five comments and five activities, run details to five buffered events, and chat messages use an older-message cursor. Refresh MCP tool schemas after upgrading. See `docs/rest-api.md` and `docs/mcp.md` for defaults, limits and examples.
+
+### Added
+
+- Inline ticket images through paste, REST attachment upload with `inline=true`, and MCP `insert_ticket_image`, including project-scoped previews and safe retries.
+- Model and image controls in assisted ticket creation, with pasted-image drafts preserved when reopening the form.
+- Independent ticket-history pages, merged activity pages, and pagination for ticket lists, runs, column executions and approval histories.
+- A load-older-messages control in instruction chat, with translations in all eight supported languages.
+
+### Changed
+
+- **Breaking API/MCP change:** paginated list reads return `items` and `pagination` instead of an array. Numbered lists expose totals and `nextPage`; chat messages expose `nextBeforeId`. There is no unlimited history option.
+- Discover conversation models in the background after HTTP startup, reuse provider probes, cache Ollama models by endpoint, and refresh explicitly from project settings or `?refresh=true`.
+- Save worktree activation immediately from project settings and report a missing integration branch before creating a worktree.
+- Add Mistral GLM 5.3 consumption cost estimates and complete migration-wizard translations.
+
+### Fixed
+
+- Preserve image attachment links in ticket descriptions and discussions when transferring tickets between projects.
+- Keep drafts editable during session restoration and preserve the selected conversation model while background discovery completes.
+- Allow access to column execution history beyond the previous 200-entry cutoff.
+
+### Security
+
+- Reject existing symbolic links and reparse points along workflow-definition save, deletion, migration and pipeline-kit installation paths. Discovery skips linked definitions outside the configured workspace boundary.
+
+---
+
 ## [v0.33.2] — 2026-11-28
 
 Attach files to tickets and approve remote agents from your own browser.
