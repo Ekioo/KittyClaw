@@ -746,7 +746,7 @@ else
         {
             _project = await ProjectService.UpdateProjectAsync(Slug, null,
                 worktreesEnabled: _worktreesEnabled,
-                integrationBranch: string.IsNullOrWhiteSpace(_integrationBranch) ? null : _integrationBranch.Trim(),
+                integrationBranch: string.IsNullOrWhiteSpace(_integrationBranch) ? "" : _integrationBranch.Trim(),
                 repositoryPath: _repositoryPath.Trim());
             _worktreeStatus = (L["Saved"], "settings-status-ok");
         }
