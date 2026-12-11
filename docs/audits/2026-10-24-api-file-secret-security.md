@@ -1045,3 +1045,132 @@ suite, Linux/macOS behavior, loaded runtimes of live processes and existing
 self-contained deployments were not validated. Next review: follow scoped agent
 API grants and ticket attachments from authentication through their file/service
 authorization checks, using isolated data and confirmed attack paths only.
+
+
+## Follow-up 2026-12-10: secret bindings in program action data
+
+### Confirmed disclosure (CWE-1336; OWASP A05/A04)
+
+`executeProgram` and `executePython` expanded ticket/model placeholders in an
+`env` value, then parsed the resulting string for `{{secret.NAME}}` bindings.
+A ticket author could therefore make ordinary ticket data request a vault value.
+This crosses the write-only vault boundary without changing action configuration.
+
+The prerequisite is an owner-configured action that forwards a substituted value
+to an output or recipient accessible to the attacker. A scoped ticket writer, or
+untrusted model output used by that action, controls the substituted data. The
+attacker must know or guess a registered secret name. The program itself need
+not read that credential or request any secret binding in its template.
+
+Two isolated regressions against `f9f6f9c` demonstrated the complete flow. An
+owner-configured exporter sent a customer-message environment value to a local
+HTTP capture. Ticket text activated a binding, and the capture received the
+synthetic plaintext secret in both direct-program and Python modes. Both actions
+completed; both tests failed on the assertion that exported data must not contain
+the credential. No real secret, provider, project or external recipient was used.
+
+### Correction and verification
+
+`ColumnActionExecutor` now finds secret bindings only in the configured template.
+It renders the other template segments as ticket/model data and copies resolved
+secret values directly. Neither inserted data nor secret values can introduce
+another binding. Missing configured bindings still fail before process launch.
+Registered secrets remain available under their normal environment names to the
+trusted program. This correction does not sandbox a deliberately malicious script.
+
+`ProgramActionEnvironmentSecurityTests` adds 16 cases. They cover ticket and model
+fields, absent binding names inside ordinary data, mixed configured/data values,
+literal placeholders inside credentials and missing configured credentials.
+Each successful case observes the actual Python subprocess's HTTP export.
+
+Validation used SDK **10.0.404** in a detached Windows worktree at `f9f6f9c` plus
+this patch. Unrelated main-tree edits and staging were excluded:
+
+- Before correction: **2 executed, 2 failed as expected**, because the synthetic
+  credential reached the HTTP capture.
+- Corrected actions: **23 passed**, including all 16 new cases and existing
+  program/Python/PowerShell action tests.
+- Runtime gate, broker, native hook phase and mock-provider secret/log regressions:
+  **100 passed**.
+- PowerShell injection and argument regressions: **26 passed**.
+
+The successful runs executed **149 distinct tests**, with zero skipped tests.
+TRX and logs remain under `%TEMP%/KittyClaw-program-security-20261210`.
+The receivers used ephemeral loopback ports. Mock providers handled all agent
+runs. Neither the live instance nor real user data was used. The full suite and
+native Linux/macOS execution were not run.
+
+### OWASP coverage
+
+The stable reference checked for this batch was
+[OWASP Top 10:2025](https://top10.owasp.org/2025/). This is scoped coverage, with
+remaining work stated explicitly.
+
+| Category | Coverage in this batch |
+| --- | --- |
+| A01 Broken Access Control | Traced ticket-controlled data to the vault boundary. Agent grants still deny secrets and workflow configuration. Broader route authorization remains to deepen. |
+| A02 Security Misconfiguration | Reviewed explicit hook phase binding and fail-closed dispatch. Deployment-wide configuration remains outside this batch. |
+| A03 Software Supply Chain Failures | Inventoried resolved packages, installed tools and available runtime manifests. New December .NET signals remain under review below. |
+| A04 Cryptographic Failures | Corrected unintended plaintext secret disclosure. Used a synthetic test protector; no real vault or new cryptographic design was exercised. |
+| A05 Injection | Corrected binding interpretation of ticket/model data. Tested native argument separation and PowerShell source/parameter defenses. |
+| A06 Insecure Design | Reviewed the trust split between configured programs, their data and provider hooks. Programs already receive project secrets; provider sandboxing is a separate boundary. |
+| A07 Authentication Failures | Checked hook/project binding and existing remote access gates. Full account/pairing coverage was not repeated. |
+| A08 Software or Data Integrity Failures | Binding authority now comes from configuration. Other repository-controlled files and concurrent filesystem replacement remain separate work. |
+| A09 Security Logging and Alerting Failures | Verified mock-provider event/log redaction, including escaped JSON. Redaction does not protect unrelated network exports. Wider alert coverage remains open. |
+| A10 Mishandling of Exceptional Conditions | Tested missing bindings, process timeouts/cancellation, approval persistence and fail-closed paths. No new application availability flaw was established. |
+
+### Dependency inventory and December advisories
+
+The selected SDK remained **10.0.404**. The highest installed .NET, ASP.NET Core
+and Windows Desktop runtimes were **10.0.15**. Available framework-dependent
+runtime manifests specify a **10.0.0** minimum; the available Windows self-contained
+release manifest includes **10.0.15**. The runtime loaded by the live instance and
+other installed self-contained copies remains unknown.
+
+Resolved application references include EF Core/ASP.NET OpenAPI **10.0.5**,
+Microsoft.OpenApi **2.10.0**, MCP **2.1.0**, Markdig **1.1.2**, YamlDotNet **16.3.0**,
+NCrontab **3.3.3**, QRCoder **1.8.1**, SQLitePCLRaw **3.0.3** with
+SourceGear.sqlite3 **3.50.4.5**, and Velopack **1.2.161**. The Windows WebView2 SDK
+reference is **1.0.3650.58**; the installed WebView2 Runtime is **158.0.4370.61**.
+Git reports **2.56.1.windows.1**, Claude Code **2.1.332**, and the selected Codex
+binary **0.174.0-alpha.17**. Grok/Vibe were unresolved in this audit shell;
+Copilot's version command failed, so its version is unknown. The source pin for
+cloudflared remains **2026.10.3**; pending local changes were not included.
+The Mermaid `@11` CDN alias resolved to **11.17.2**. The host reports Windows 11,
+build **26300**. No installed tool, runtime or package version was changed.
+
+Public-only NuGet Audit completed with exit 0 and no vulnerable entries in all
+six resolved graphs. That result does not clear framework runtime advisories.
+Maintainer advisory queries and Microsoft announcements covered updates since the
+last completed review on December 6. The December 8/9 Microsoft bulletins contain
+new signals, including affected **10.0.15** components and fixes in **10.0.16**:
+
+| Signal group | Application assessment |
+| --- | --- |
+| MVC collection/XML/Newtonsoft validation and ASP.NET Identity/passkeys (CVE-2026-133298, -133292, -133291, -133289, -136581, -136568) | No MVC/Newtonsoft/XML formatter or ASP.NET Identity registration was found. These feature prerequisites were not established in KittyClaw. |
+| .NET 11-only SSR validation/output caching and IIS in-process SignalR (CVE-2026-136572, -133302, -136580) | Their published range is 11.0.0; this application targets .NET 10. |
+| ANCM out-of-process WebSockets (CVE-2026-133288) | The inspected application hosts Kestrel directly, not IIS/ANCM. Other deployments were not inventoried. |
+| Linux TLS/OCSP/Negotiate (CVE-2026-133301, -133284, -133290) | The current host is Windows; Linux deployment applicability remains outside this run. |
+| Windows QUIC, SendPacketsAsync, WinHttpHandler redirects and COSE (CVE-2026-139922, -135352, -133293, -133287, -133286) | No corresponding application API/configuration use was found. A transitive attack path was not established. |
+| JSON caching/validation, ZIP metadata, Blazor render buffers, SignalR close and Kestrel body rate (CVE-2026-136570, -128145, -133285, -133297, -133299, -133296) | Relevant framework versions are present. Application exploitability remains a signal to verify against access gates, parser settings, upload caps and bounded readers. No abusive availability trigger or cross-circuit disclosure was reproduced here. |
+| SDK source mapping and diagnostic tooling (CVE-2026-136567, -118738) | The isolated restore uses one public feed without source mapping. No application diagnostic-tool attack path was established; private user feed configuration was not inspected. |
+
+The primary sources for the open signals include Microsoft's
+[JSON cache advisory](https://github.com/dotnet/announcements/issues/537),
+[JSON/CBOR validation advisory](https://github.com/dotnet/announcements/issues/527),
+[ZIP metadata advisory](https://github.com/dotnet/announcements/issues/529),
+[Blazor render-buffer advisory](https://github.com/dotnet/announcements/issues/541),
+[SignalR close advisory](https://github.com/dotnet/announcements/issues/542) and
+[Kestrel rate advisory](https://github.com/dotnet/announcements/issues/540).
+These signals are not additional confirmed KittyClaw findings or delivered fixes.
+The older MCP session-binding advisory also remains conditional: agent grants
+cannot enter `/mcp`, and a separate lower-privileged MCP principal was not found.
+
+### Remaining action
+
+Prioritize bounded fixtures for the December JSON and transport advisories,
+including anonymous pairing limits, scoped-token denials and owner circuit
+boundaries. Establish the missing abusive trigger or confidentiality boundary
+before changing versions. A confirmed runtime-dependent fix would require an
+owner-controlled runtime update and/or rebuilt self-contained release, then an
+agreed restart. No live process was inspected, restarted, pushed or deployed.
