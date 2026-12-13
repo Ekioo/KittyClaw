@@ -14,7 +14,7 @@ public sealed class TicketQuestionTests : IDisposable
     {
         var projects = new ProjectService(_temp.Path);
         var project = await projects.CreateProjectAsync("Owner questions");
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var columns = new ColumnService(projects);
         var source = await columns.CreateColumnAsync(project.Slug, "Ready");
         var target = await columns.CreateColumnAsync(project.Slug, "Review", role: ColumnRole.OwnerAction);

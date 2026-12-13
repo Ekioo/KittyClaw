@@ -9,8 +9,8 @@ public sealed class CommentValidationTests
     {
         var projects = new ProjectService(tmp.Path);
         var project = projects.CreateProjectAsync("comment-val").GetAwaiter().GetResult();
-        var members = new MemberService(projects);
-        var tickets = new TicketService(projects, members);
+
+        var tickets = new TicketService(projects);
         var ticket = tickets.CreateTicketAsync(project.Slug, "T1").GetAwaiter().GetResult();
         return (tickets, project.Slug, ticket.Id);
     }

@@ -51,6 +51,6 @@ KittyClaw's anonymous daily heartbeat is not suitable for this study because it 
 
 ## Analysis and decision
 
-Analyze a minimum pilot cohort of five qualified users to detect obvious journey failures; use at least ten before treating the percentage as directional product evidence. Segment failures by the first incomplete step: project ready, ticket created, assignee chosen, or run started.
+Analyze a minimum pilot cohort of five qualified users to detect obvious journey failures; use at least ten before treating the percentage as directional product evidence. Segment failures by the first incomplete step: project ready, ticket created, or run started.
 
 The journey passes when activation is at least 60% and a majority of activated participants describe KittyClaw in substance as a local way to control agent-performed software work with visible progress and a human release decision. If activation misses the threshold, revise the earliest failing step and repeat with a new cohort rather than combining results across materially different journeys.

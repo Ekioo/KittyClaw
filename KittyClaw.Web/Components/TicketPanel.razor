@@ -15,7 +15,6 @@
 @inject JevQualificationService JevQualification
 @inject JevDecisionStore JevDecisions
 @inject JevWorkReviewService JevWorkReviews
-@inject MemberService MemberService
 @inject TicketWorktreeService TicketWorktreeService
 @inject WorktreeMergeQueueService WorktreeMergeQueueService
 @inject KittyClaw.Web.Services.BoardUpdateNotifier BoardUpdateNotifier
@@ -27,7 +26,7 @@
 @implements IDisposable
 
 @* Full ticket detail panel, rendered as an overlay ON TOP of whatever page mounts it.
-   The panel owns its own data (ticket, project ticket index, columns, labels, members)
+   The panel owns its own data (ticket, project ticket index, columns, labels)
    so both the project board and the unified home can open a ticket without loading a
    different page underneath. Parents react through OnClose / OnChanged / OnDeleted /
    OnEnterSubKanban; undoable actions are offered to the optional PushUndo sink. *@
@@ -396,8 +395,8 @@
                             <button class="add-comment-btn-sm" @onclick="StartNewComment">@L["AddComment"]</button>
                             <button class="chat-with-agent-btn"
                                     @onclick="OpenTicketChat"
-                                    title="@L["ChatPickAgentTooltip"]">
-                                💬 @L["ChatWithAssignee"]
+                                    title="@L.Get("ChatWithKittyClawTooltip", "KittyClaw")">
+                                💬 @L["ChatWithKittyClaw"]
                             </button>
                         </div>
                     </div>
@@ -531,8 +530,6 @@
     <ErrorBoundary>
         <ChildContent>
             <ChatDrawer ProjectSlug="@Slug"
-                              InitialAgent="@_chatInitialAgent"
-                              InitialAgentName="@_chatInitialAgentName"
                               TicketId="_ticket.Id"
                               TicketTitle="@_ticket.Title"
                               OnClose="CloseChatDrawer" />
@@ -586,7 +583,6 @@
     private List<TicketSummary> _summaries = [];
     private List<BoardColumn> _columns = [];
     private List<Label> _allLabels = [];
-    private List<Member> _allMembers = [];
     private TicketWorktreeState? _worktreeState;
     private WorktreeMergeRequest? _mergeRequest;
     private int? _mergePosition;
@@ -622,8 +618,6 @@
 
     // Chat drawer (ticket-scoped)
     private bool _showChatDrawer;
-    private string? _chatInitialAgent;
-    private string? _chatInitialAgentName;
 
     // Dependency state
     private string _addBlockerIdText = "";
@@ -721,7 +715,7 @@
         {
             if (_ticket is not null)
                 InitialState.PersistAsJson($"ticket:{Slug}:{TicketId}", new InitialTicketData(_ticket, _columns,
-                    _summaries, _allLabels, _allMembers, _processorNames, _jevHistory, _worktreeState,
+                    _summaries, _allLabels, _processorNames, _jevHistory, _worktreeState,
                     _mergeRequest, _mergePosition, _worktreeLoadError, _crossProjectTickets));
             return Task.CompletedTask;
         });
@@ -729,7 +723,7 @@
 
     private PersistingComponentStateSubscription _initialStateSubscription;
     public sealed record InitialTicketData(Ticket Ticket, List<BoardColumn> Columns, List<TicketSummary> Summaries,
-        List<Label> Labels, List<Member> Members, Dictionary<int, string> ProcessorNames, List<TimelineItem> JevHistory,
+        List<Label> Labels, Dictionary<int, string> ProcessorNames, List<TimelineItem> JevHistory,
         TicketWorktreeState? Worktree, WorktreeMergeRequest? MergeRequest, int? MergePosition, string? WorktreeError,
         Dictionary<string, Dictionary<int, string>> CrossProjectTickets);
 
@@ -820,7 +814,7 @@
             {
                 _ticket = initial!.Ticket;
                 _columns = initial.Columns;
-                _summaries = initial.Summaries; _allLabels = initial.Labels; _allMembers = initial.Members;
+                _summaries = initial.Summaries; _allLabels = initial.Labels;
                 _processorNames = initial.ProcessorNames; _jevHistory = initial.JevHistory;
                 _worktreeState = initial.Worktree; _mergeRequest = initial.MergeRequest;
                 _mergePosition = initial.MergePosition; _worktreeLoadError = initial.WorktreeError;
@@ -842,14 +836,12 @@
             if (_disposed) return;
             var summaries = Task.Run(() => TicketService.ListTicketsAsync(Slug));
             var labels = Task.Run(() => LabelService.ListLabelsAsync(Slug));
-            var members = Task.Run(() => MemberService.ListMembersAsync(Slug));
             var slug = Slug;
             var processors = Task.Run(() => ProcessorService.ListAsync(slug));
-            await Task.WhenAll(summaries, labels, members, processors);
+            await Task.WhenAll(summaries, labels, processors);
             if (_disposed) return;
             _summaries = await summaries;
             _allLabels = await labels;
-            _allMembers = await members;
             _processorNames = (await processors)
                 .ToDictionary(processor => processor.ColumnId, processor => processor.Name);
             StateHasChanged();
@@ -1011,7 +1003,6 @@
             _summaries = await TicketService.ListTicketsAsync(Slug);
             _columns = await ColumnService.ListColumnsAsync(Slug, _ticket.PipelineId);
             _allLabels = await LabelService.ListLabelsAsync(Slug);
-            _allMembers = await MemberService.ListMembersAsync(Slug);
             await RebuildPipelineAsync();
             if (!_disposed) StateHasChanged();
         });
@@ -1101,10 +1092,9 @@
     private void BuildMarkdownPipeline()
     {
         var index = _summaries.ToDictionary(t => t.Id, t => t.Title);
-        var memberHandles = new HashSet<string>(_allMembers.Select(m => m.Slug), StringComparer.OrdinalIgnoreCase);
         _mdPipeline = KittyClaw.Web.Markdown.CommentMarkdownPipeline.Configure(new MarkdownPipelineBuilder())
             .Use(new TicketReferenceExtension(Slug, index, _crossProjectTickets))
-            .Use(new MentionExtension(memberHandles))
+            .Use(new MentionExtension())
             .Build();
     }
 
@@ -1412,7 +1402,7 @@
         await TicketService.DeleteTicketAsync(Slug, t.Id);
         PushUndo?.Invoke($"{L["UndoDelete"]} #{t.Id}", async () =>
         {
-            var restored = await TicketService.CreateTicketAsync(Slug, t.Title, t.Description, t.CreatedBy, t.Status, labelIds, t.Priority, t.AssignedTo, t.ParentId, t.PipelineId, t.ColumnId, t.BlocksParent);
+            var restored = await TicketService.CreateTicketAsync(Slug, t.Title, t.Description, t.CreatedBy, t.Status, labelIds, t.Priority, t.ParentId, t.PipelineId, t.ColumnId, t.BlocksParent);
             if (restored is not null)
             {
                 foreach (var criterion in t.AcceptanceCriteria)
@@ -1565,8 +1555,6 @@
     private void OpenTicketChat()
     {
         if (_ticket is null) return;
-        _chatInitialAgent = null;
-        _chatInitialAgentName = null;
         _showChatDrawer = true;
         _escChatDrawer?.Dispose();
         _escChatDrawer = EscapeStack.PushWithFocus(JS, () => InvokeAsync(() => { CloseChatDrawer(); StateHasChanged(); }));
@@ -1575,8 +1563,6 @@
     private void CloseChatDrawer()
     {
         _showChatDrawer = false;
-        _chatInitialAgent = null;
-        _chatInitialAgentName = null;
         _escChatDrawer?.Dispose();
         _escChatDrawer = null;
     }

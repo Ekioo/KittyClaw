@@ -1,7 +1,7 @@
 # Grok Build (xAI CLI)
 
 ## Purpose
-When xAI's Grok Build CLI (the `grok` binary) is installed on the host, project members can use
+When xAI's Grok Build CLI (the `grok` binary) is installed on the host, column processors and chats can use
 Grok models: dispatch runs the `grok` subprocess instead of `claude`, same idea as Claude Code.
 Detection is automatic — no configuration. When the CLI is absent, the Grok model group simply
 does not appear in the UI, and selecting a grok model anyway (e.g. via the API) fails the run
@@ -26,7 +26,7 @@ Set `KITTYCLAW_GROK_BIN` before starting KittyClaw to pin dispatch to a specific
   `--model <id>`, and the prompt via `--prompt-file` (written to a temp file; grok does not
   read the prompt from stdin). Using a file avoids Windows' ~32k CreateProcess command-line
   limit, which a new-session prompt (preamble + skill + memory) routinely exceeds. Session
-  keys are namespaced with a `grok:` prefix so switching a member between providers never
+  keys are namespaced with a `grok:` prefix so switching a chat between providers never
   tries to resume a foreign session id. On a quota fallback to a different provider, the new
   session id is written only under the fallback's namespace (the primary key is left alone so a
   later primary dispatch can still resume once quota recovers). The project quota-fallback
@@ -45,8 +45,8 @@ Set `KITTYCLAW_GROK_BIN` before starting KittyClaw to pin dispatch to a specific
 
 ## Entry points
 - Model selectors show a "Grok" optgroup when models are discovered: automation action editor,
-  chat drawer, dashboard tile config, and the member default-model dropdown in Project Settings.
-- Any dispatch path that resolves an effective model (action `model`, member `DefaultModel`,
+  chat drawer, dashboard tile config.
+- Any dispatch path that resolves an effective model (processor `model`,
   tile `model`, chat model, run retry) routes through `ModelRouting.Resolve`.
 
 ## External dependencies

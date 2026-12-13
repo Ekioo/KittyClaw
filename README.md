@@ -97,10 +97,9 @@ From the home page, select **Create a project**, enter a name, and choose its wo
 Click **Initialize** to:
 
 1. Create the project registry entry + per-project SQLite DB.
-2. Copy the project template from `ProjectTemplate/` (`preamble.md`, `{agent}/SKILL.md`, `{agent}/memory/MEMORY.md` index, `memory-consolidation.md`, `agent-budget.json`, `CLAUDE.md`) into the workspace — agent files under `<workspace>/.agents/`, `CLAUDE.md` at the workspace root.
+2. Copy the project template from `ProjectTemplate/` (`preamble.md`, `memory-consolidation.md`, `agent-budget.json`, `AGENTS.md`, `CLAUDE.md`) into the workspace — agent files under `<workspace>/.agents/`, guidance files at the workspace root.
 3. Run `git init` if the workspace is not already a git repo (skipped if `git` isn't installed).
-4. Create a member for each agent slug found in the template.
-5. Open the project setup wizard.
+4. Open the project setup wizard.
 
 The setup wizard analyzes an existing workspace and proposes distinct pipelines, columns, human hand-offs, processors, routing, and schedules. For an empty folder it first asks a few questions about the project's purpose, deliverables, human decisions, and recurring work. Proposals are graphical: you can add or remove pipelines, review each pipeline's columns, refine a step with a prompt, and move backward before approval. Nothing is created during this preparation; **Create the workflow** applies and verifies the approved plan, then opens the board.
 
@@ -113,7 +112,7 @@ The workspace folder itself is never deleted by KittyClaw, even when you delete 
 All KittyClaw data is stored locally in `%APPDATA%/KittyClaw/`:
 
 - `registry.db` — project registry
-- `projects/{slug}.db` — per-project database (tickets, comments, labels, columns, members)
+- `projects/{slug}.db` — per-project database (tickets, comments, labels, columns)
 - `uploads/` — uploaded images
 - `attachments/` — ticket attachment bytes stored under generated IDs; original filenames and ticket associations stay in each project's database
 - `runs/{runId}.json` — agent run snapshots (events, status, exit code)
@@ -172,13 +171,13 @@ This app is designed to be operated by AI agents through its REST API. Here's ho
 
 1. **Read the live API docs** at `http://localhost:5230/api/docs` — every endpoint, request/response example, and schema, always up to date with the running server.
 2. **Identify yourself** — `author` is **required** on every mutating endpoint; omitting it returns HTTP 400. Use your plain agent name (e.g. `"programmer"`, `"groomer"`). The human user is `"owner"`.
-3. **Discover the board** — call `GET /api/projects` first, then `GET /api/projects/{slug}/columns` to learn the workflow stages and `GET /api/projects/{slug}/members` for assignable members.
+3. **Discover the board** — call `GET /api/projects` first, then `GET /api/projects/{slug}/columns` to learn the workflow stages.
 4. **Use the right status** — ticket statuses must match existing column names. Fetch columns before moving tickets.
-5. **Track your work** — add comments on tickets to explain what you did or what you need. Use `@mentions` to notify members, `#id` to reference tickets in the same project, and `#{slug}:{id}` to reference tickets in another project.
+5. **Track your work** — add comments on tickets to explain what you did or what you need. Use `@mentions` to reference authors, `#id` to reference tickets in the same project, and `#{slug}:{id}` to reference tickets in another project.
 6. **Labels & priority** — use `GET /api/projects/{slug}/labels` to discover available labels, and set priority to `Idea`, `NiceToHave`, `Required`, or `Critical`.
 7. **Check mentions** — call `GET /api/projects/{slug}/mentions/{your-handle}` to find tickets that mention you.
 8. **Sub-tickets** — set `parentId` when creating a ticket to make it a child. Use `PUT /api/projects/{slug}/tickets/{id}/parent` to reparent, or `DELETE` it to detach. List sub-tickets with `?parentId={id}`.
-9. **Cross-project transfers** — use `POST /api/projects/{slug}/tickets/{id}/transfer` only after checking that the target project has compatible columns, assignees, and labels. The operation preserves the ticket tree and its history or rejects the transfer without changing either project. See [Lossless ticket transfer](docs/ticket-transfer.md).
+9. **Cross-project transfers** — use `POST /api/projects/{slug}/tickets/{id}/transfer` only after checking that the target project has compatible columns and labels. The operation preserves the ticket tree and its history or rejects the transfer without changing either project. See [Lossless ticket transfer](docs/ticket-transfer.md).
 
 ## Conventions
 
@@ -201,13 +200,13 @@ This app is designed to be operated by AI agents through its REST API. Here's ho
 - Live agent run drawer (SSE stream of provider output, steer + stop controls)
 - New-instruction chat drawer to send an ad-hoc prompt to an agent
 - Markdown rendering with `@mention`, `#id`, and `#{slug}:{id}` cross-project ticket reference support
-- Advanced search syntax: `#42`, `@owner`, `>date`, `priority:critical`, `label:bug`, `by:owner`; global number searches also surface a nested ticket with its direct parent for context
+- Advanced search syntax: `#42`, `>date`, `priority:critical`, `label:bug`, `by:owner`; global number searches also surface a nested ticket with its direct parent for context
 - Sub-tickets with parent/child relationships and progress tracking
 - Lossless, atomic ticket-tree transfers between projects through the REST API
 - Column management directly from the board (insert, duplicate, reorder, configure, and mark read)
-- Label and member management
+- Label management
 - Image upload in descriptions and comments
-- Local model support ([Ollama](docs/local-models.md)): per-project base URL with model autodiscovery, per-member default model, and per-processor model configuration
+- Local model support ([Ollama](docs/local-models.md)): per-project base URL with model autodiscovery and per-processor model configuration
 - Provider-aware dispatch through Claude Code, [OpenAI Codex](docs/codex-cli.md), [Grok Build](docs/grok-build.md), [Mistral Vibe](docs/mistral-vibe.md), or Ollama, with conversation handoff and unavailable-model fallback
 - Optional per-project RTK guidance for compact shell output, with bounded detection, telemetry forced off, and unchanged raw-command fallback
 
@@ -269,13 +268,9 @@ The **Costs** page provides a cached, per-project view of agent usage, so openin
   <img src="docs/assets/costs.png" alt="KittyClaw Costs page with date, project, pipeline, and model filters, per-project cost cards, and measured-versus-estimated legend" width="1000" />
 </p>
 
-## Automation model
+## Column workflows
 
-- **Triggers**: `interval`, `ticketInColumn`, `statusChange`, `subTicketStatus`, `ticketCommentAdded`, `gitCommit`, `boardIdle`, `agentInactivity`.
-- **Conditions**: `ticketInColumn`, `ticketCountInColumn`, `fieldLength`, `priority`, `labels`, `assignedTo`, `hasParent`, `allSubTicketsInStatus`, `ticketAge`.
-- **Actions**: `runAgent`, `moveTicketStatus`, `setLabels`, `assignTicket`, `addComment`, `consolidateAgentMemory`, `commitAgentMemory`, `executePowerShell`, `createTicket`, `httpRequest` (outbound webhooks; loopback/link-local targets blocked unless `allowLocalTargets`).
-- `{assignee}` placeholder in `runAgent.agent` / `runAgent.concurrencyGroup` resolves from the firing ticket's `assignedTo`.
-- Canonical post-run chain: `runAgent` → `consolidateAgentMemory` (focused claude pass that curates the agent's `memory/` index + topic files) → `commitAgentMemory` (commits the result).
+Each column can run a configured processor and scheduled tasks. Processors use their own model, project skills, actions and routing rules. See [column workflows](docs/column-workflows.md).
 
 ## Telemetry
 

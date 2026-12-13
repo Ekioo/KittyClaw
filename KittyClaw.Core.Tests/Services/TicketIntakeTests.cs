@@ -15,7 +15,7 @@ public sealed class TicketIntakeTests
         var reply = TicketIntakeService.Parse($$"""
             {"message":"Prêt","ready":true,"title":"Exporter les données","description":"Conserver les filtres.","acceptanceCriteria":["L’export conserve les filtres."],"labelIds":[{{label.Id}}]}
             """);
-        var tickets = new KittyClaw.Core.Services.TicketService(projects, new KittyClaw.Core.Services.MemberService(projects));
+        var tickets = new KittyClaw.Core.Services.TicketService(projects);
         var created = await tickets.CreateTicketAsync(project.Slug, reply.Title!, reply.Description!,
             labelIds: reply.LabelIds, acceptanceCriteria: reply.AcceptanceCriteria);
         var saved = await tickets.GetTicketAsync(project.Slug, created.Id);

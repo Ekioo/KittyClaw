@@ -31,8 +31,8 @@ public sealed class ChatRunRegistrationTests
         await projects.UpdateProjectAsync(project.Slug, repository);
         await projects.UpdateProjectAsync(project.Slug, null, worktreesEnabled: true,
             integrationBranch: "integration");
-        var members = new MemberService(projects);
-        var tickets = new TicketService(projects, members);
+
+        var tickets = new TicketService(projects);
         var runs = new AgentRunRegistry();
         var sessions = new SessionRegistry(root.Path);
         var worktrees = new TicketWorktreeService(projects, tickets);
@@ -94,8 +94,8 @@ public sealed class ChatRunRegistrationTests
             integrationBranch: "integration");
         // Invalidate an already-configured repository so validation succeeds but preparation fails.
         Directory.Move(Path.Combine(repository, ".git"), Path.Combine(repository, "disabled-git"));
-        var members = new MemberService(projects);
-        var tickets = new TicketService(projects, members);
+
+        var tickets = new TicketService(projects);
         var runs = new AgentRunRegistry();
         var sessions = new SessionRegistry(root.Path);
         var worktrees = new TicketWorktreeService(projects, tickets);

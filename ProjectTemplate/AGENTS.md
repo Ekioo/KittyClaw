@@ -7,7 +7,7 @@ This workspace is orchestrated by the **KittyClaw** app (a kanban that dispatche
 The full and up-to-date API documentation is available at:
 http://localhost:5230/api/docs
 
-Consult it before interacting with the API. All ticket, comment, column, member, workflow and run endpoints live there.
+Consult it before interacting with the API. Ticket, comment, column, workflow and run endpoints live there.
 
 ## Agents
 

@@ -18,7 +18,7 @@ public sealed class ColumnProcessingPeriodicSweepTests : IDisposable
         var noisy = await projects.CreateProjectAsync("Noisy project");
         var pipelines = new PipelineService(projects);
         var columns = new ColumnService(projects);
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var skills = new ProjectSkillService(projects);
         var processors = new ColumnProcessorService(projects, skills);
         var executions = new ColumnExecutionService(projects, tickets);

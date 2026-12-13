@@ -28,7 +28,7 @@ public sealed class ProgramActionTests
         spec.Env["CUSTOM"] = "value";
         var roundTrip = JsonSerializer.Deserialize<ActionSpec>(JsonSerializer.Serialize<ActionSpec>(spec));
         Assert.Equal(spec.GetType(), roundTrip!.GetType());
-        var executor = new ColumnActionExecutor(projects, new TicketService(projects, new MemberService(projects)),
+        var executor = new ColumnActionExecutor(projects, new TicketService(projects),
             NullLogger<ColumnActionExecutor>.Instance);
         var result = await executor.ExecuteAsync(project.Slug, new ColumnProcessor { Name = "Test" },
             new ColumnExecution { Id = "test" }, new Ticket { Title = "untrusted title" },
@@ -43,7 +43,7 @@ public sealed class ProgramActionTests
         using var temp = new TempDir();
         var projects = new ProjectService(temp.Path);
         var project = await projects.CreateProjectAsync("Timeout tests");
-        var executor = new ColumnActionExecutor(projects, new TicketService(projects, new MemberService(projects)),
+        var executor = new ColumnActionExecutor(projects, new TicketService(projects),
             NullLogger<ColumnActionExecutor>.Instance);
         var spec = new ExecutePythonActionSpec { Script = "import time; time.sleep(60)", TimeoutSeconds = 1 };
         Task<ColumnActionResult> Execute(CancellationToken token) => executor.ExecuteAsync(project.Slug,

@@ -27,7 +27,7 @@ public sealed class TicketFocusTests : IDisposable
     {
         var projects = new ProjectService(directory);
         var project = await projects.CreateProjectAsync("Focus");
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var parent = await tickets.CreateTicketAsync(project.Slug, "Parent", "", "owner");
         var child = await tickets.CreateTicketAsync(project.Slug, "Child", "", "owner", parentId: parent.Id);
         var focus = new BoardFocusService();
@@ -45,7 +45,6 @@ public sealed class TicketFocusTests : IDisposable
         var after = await tickets.GetTicketAsync(project.Slug, child.Id);
         Assert.Equal(before!.UpdatedAt, after!.UpdatedAt);
         Assert.Equal(before.Status, after.Status);
-        Assert.Equal(before.AssignedTo, after.AssignedTo);
     }
 
     [Fact]
@@ -53,7 +52,7 @@ public sealed class TicketFocusTests : IDisposable
     {
         var projects = new ProjectService(directory);
         var project = await projects.CreateProjectAsync("Missing");
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var focus = new BoardFocusService();
         var requests = 0;
         focus.Requested += (_, _) => requests++;
@@ -67,7 +66,7 @@ public sealed class TicketFocusTests : IDisposable
     {
         var projects = new ProjectService(directory);
         var project = await projects.CreateProjectAsync("MCP focus");
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var ticket = await tickets.CreateTicketAsync(project.Slug, "Focus through MCP");
         var focus = new BoardFocusService();
         string? publishedUrl = null;
@@ -90,8 +89,8 @@ public sealed class TicketFocusTests : IDisposable
     {
         var projects = new ProjectService(directory);
         var project = await projects.CreateProjectAsync("Create with focus");
-        var members = new MemberService(projects);
-        var tickets = new TicketService(projects, members);
+
+        var tickets = new TicketService(projects);
         var parent = await tickets.CreateTicketAsync(project.Slug, "Parent");
         var focus = new BoardFocusService();
         var notifier = new BoardUpdateNotifier();
@@ -100,7 +99,7 @@ public sealed class TicketFocusTests : IDisposable
         Ticket created;
         if (mcp)
         {
-            var tools = new McpTools(projects, tickets, new ColumnService(projects), members, notifier, focus);
+            var tools = new McpTools(projects, tickets, new ColumnService(projects), notifier, focus);
             created = enableFocus
                 ? await tools.CreateTicket(project.Slug, "New child", parentId: parent.Id, focus: true)
                 : await tools.CreateTicket(project.Slug, "New child", parentId: parent.Id);
@@ -130,8 +129,8 @@ public sealed class TicketFocusTests : IDisposable
     {
         var projects = new ProjectService(directory);
         var project = await projects.CreateProjectAsync("Invalid creation");
-        var members = new MemberService(projects);
-        var tickets = new TicketService(projects, members);
+
+        var tickets = new TicketService(projects);
         var focus = new BoardFocusService();
         var requests = 0;
         focus.Requested += (_, _) => requests++;
@@ -139,7 +138,7 @@ public sealed class TicketFocusTests : IDisposable
         var result = await Endpoints.HandleCreateTicket(project.Slug,
             new CreateTicketRequest("Invalid", "owner", "Missing column", Focus: true), tickets, notifier, focus);
         Assert.Equal(400, ((Microsoft.AspNetCore.Http.IStatusCodeHttpResult)result).StatusCode);
-        var tools = new McpTools(projects, tickets, new ColumnService(projects), members, notifier, focus);
+        var tools = new McpTools(projects, tickets, new ColumnService(projects), notifier, focus);
         await Assert.ThrowsAsync<ModelContextProtocol.McpException>(() => tools.CreateTicket(
             project.Slug, "Invalid", status: "Missing column", focus: true));
         Assert.Equal(0, requests);
@@ -162,8 +161,8 @@ public sealed class TicketFocusTests : IDisposable
     {
         var projects = new ProjectService(directory);
         var project = await projects.CreateProjectAsync("Move focus");
-        var members = new MemberService(projects);
-        var tickets = new TicketService(projects, members);
+
+        var tickets = new TicketService(projects);
         var ticket = await tickets.CreateTicketAsync(project.Slug, "Move me");
         var focus = new BoardFocusService();
         var notifier = new BoardUpdateNotifier();
@@ -186,7 +185,7 @@ public sealed class TicketFocusTests : IDisposable
                 Assert.IsType<NoContent>(await Endpoints.HandleReorderTicket(project.Slug, ticket.Id, reorder, tickets, notifier, focus));
                 break;
             case "mcp-move":
-                await new McpTools(projects, tickets, new ColumnService(projects), members, notifier, focus)
+                await new McpTools(projects, tickets, new ColumnService(projects), notifier, focus)
                     .MoveTicket(project.Slug, ticket.Id, "Todo", focus: enableFocus);
                 break;
             case "mcp-update": await management.UpdateTicket(project.Slug, ticket.Id, update); break;
@@ -205,8 +204,8 @@ public sealed class TicketFocusTests : IDisposable
     {
         var projects = new ProjectService(directory);
         var project = await projects.CreateProjectAsync("Cross-pipeline focus");
-        var members = new MemberService(projects);
-        var tickets = new TicketService(projects, members);
+
+        var tickets = new TicketService(projects);
         var ticket = await tickets.CreateTicketAsync(project.Slug, "Move me");
         var pipeline = await new PipelineService(projects).CreateAsync(project.Slug, "Other");
         var target = await new ColumnService(projects).CreateColumnAsync(project.Slug, "Analyze", pipelineId: pipeline.Id);
@@ -222,7 +221,7 @@ public sealed class TicketFocusTests : IDisposable
         Assert.Equal(400, ((Microsoft.AspNetCore.Http.IStatusCodeHttpResult)invalid).StatusCode);
         Assert.IsType<NotFound>(await Endpoints.HandleMoveTicket(project.Slug, int.MaxValue,
             new MoveTicketRequest("Todo", "owner", true), tickets, notifier, focus));
-        var tools = new McpTools(projects, tickets, new ColumnService(projects), members, notifier, focus);
+        var tools = new McpTools(projects, tickets, new ColumnService(projects), notifier, focus);
         await Assert.ThrowsAsync<ModelContextProtocol.McpException>(() => tools.MoveTicket(project.Slug, ticket.Id, "Missing column", focus: true));
         Assert.Empty(requests);
         var result = Assert.IsType<Ok<Ticket>>(await Endpoints.HandleUpdateTicket(project.Slug, ticket.Id,
@@ -241,10 +240,10 @@ public sealed class TicketFocusTests : IDisposable
         var projects = new ProjectService(directory);
         var source = await projects.CreateProjectAsync("Source");
         var target = await projects.CreateProjectAsync("Destination");
-        var members = new MemberService(projects);
-        var tickets = new TicketService(projects, members);
+
+        var tickets = new TicketService(projects);
         var columns = new ColumnService(projects);
-        var transfers = new TicketTransferService(projects, tickets, columns, members, new LabelService(projects));
+        var transfers = new TicketTransferService(projects, tickets, columns, new LabelService(projects));
         var pipeline = await new PipelineService(projects).CreateAsync(source.Slug, "Source workflow");
         var sourceColumn = await columns.CreateColumnAsync(source.Slug, "Todo", pipelineId: pipeline.Id);
         var root = await tickets.CreateTicketAsync(source.Slug, "Transfer me", status: "Todo", pipelineId: pipeline.Id, columnId: sourceColumn.Id);
@@ -294,9 +293,9 @@ public sealed class TicketFocusTests : IDisposable
     {
         var projects = new ProjectService(directory);
         var project = await projects.CreateProjectAsync("Source");
-        var members = new MemberService(projects);
-        var tickets = new TicketService(projects, members);
-        var transfers = new TicketTransferService(projects, tickets, new ColumnService(projects), members, new LabelService(projects));
+
+        var tickets = new TicketService(projects);
+        var transfers = new TicketTransferService(projects, tickets, new ColumnService(projects), new LabelService(projects));
         var ticket = await tickets.CreateTicketAsync(project.Slug, "Keep me");
         var notifier = new BoardUpdateNotifier();
         var focus = new BoardFocusService();
@@ -322,8 +321,8 @@ public sealed class TicketFocusTests : IDisposable
     {
         var projects = new ProjectService(directory);
         var project = await projects.CreateProjectAsync("Schedule focus");
-        var members = new MemberService(projects);
-        var tickets = new TicketService(projects, members);
+
+        var tickets = new TicketService(projects);
         var parent = await tickets.CreateTicketAsync(project.Slug, "Parent");
         var ticket = await tickets.CreateTicketAsync(project.Slug, "Schedule me", parentId: parent.Id);
         var fireAt = DateTime.UtcNow.AddDays(2);
@@ -360,7 +359,7 @@ public sealed class TicketFocusTests : IDisposable
     {
         var projects = new ProjectService(directory);
         var project = await projects.CreateProjectAsync("Invalid schedule");
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var ticket = await tickets.CreateTicketAsync(project.Slug, "Keep me");
         var focus = new BoardFocusService();
         var notifier = new BoardUpdateNotifier();
@@ -388,7 +387,7 @@ public sealed class TicketFocusTests : IDisposable
     {
         var projects = new ProjectService(directory);
         var project = await projects.CreateProjectAsync("Parent focus");
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var grandparent = await tickets.CreateTicketAsync(project.Slug, "Grandparent");
         var parent = await tickets.CreateTicketAsync(project.Slug, "Parent", parentId: grandparent.Id);
         var ticket = await tickets.CreateTicketAsync(project.Slug, "Child");
@@ -423,7 +422,7 @@ public sealed class TicketFocusTests : IDisposable
     {
         var projects = new ProjectService(directory);
         var project = await projects.CreateProjectAsync("Rejected parent focus");
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var ticket = await tickets.CreateTicketAsync(project.Slug, "Root");
         var focus = new BoardFocusService();
         var notifier = new BoardUpdateNotifier();

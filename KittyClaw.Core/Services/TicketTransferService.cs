@@ -13,7 +13,6 @@ public sealed class TicketTransferService(
     ProjectService projects,
     TicketService tickets,
     ColumnService columns,
-    MemberService members,
     LabelService labels)
 {
     public async Task<TicketTransferResult> TransferAsync(string sourceProject, int ticketId, string targetProject, string actor)
@@ -32,7 +31,6 @@ public sealed class TicketTransferService(
         await tickets.ListTicketsAsync(sourceProject);
         await tickets.ListTicketsAsync(targetProject);
         var targetColumns = await columns.ListColumnsAsync(targetProject);
-        var targetMembers = await members.ListMembersAsync(targetProject);
         await labels.ListLabelsAsync(targetProject);
 
         var sourcePath = projects.GetProjectDbPath(sourceProject);
@@ -73,12 +71,6 @@ public sealed class TicketTransferService(
             .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (missingColumns.Count > 0)
             throw new InvalidOperationException($"Target project is missing required board columns: {string.Join(", ", missingColumns)}.");
-
-        var assignees = transferTickets.Select(t => t.AssignedTo).Where(a => !string.IsNullOrWhiteSpace(a)).Cast<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        var targetMemberSlugs = targetMembers.Select(m => m.Slug).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var missingMembers = assignees.Where(a => !targetMemberSlugs.Contains(a)).ToList();
-        if (missingMembers.Count > 0)
-            throw new InvalidOperationException($"Target project is missing assignees: {string.Join(", ", missingMembers)}.");
 
         var sourceLabels = transferTickets.SelectMany(t => t.Labels).GroupBy(l => l.Id).Select(g => g.First()).ToList();
         var targetLabels = await target.Labels.ToListAsync();
@@ -121,8 +113,8 @@ public sealed class TicketTransferService(
 
                 foreach (var ticket in transferTickets)
                     await ExecuteAsync(connection, transaction, """
-                        INSERT INTO target.Tickets (Id, PipelineId, ColumnId, ColumnVisit, Title, Description, AcceptanceCriteriaJson, Status, Priority, SortOrder, AssignedTo, CreatedBy, CreatedAt, UpdatedAt, ParentId, BlocksParent, FireAt, ScheduleTarget, AgentTokens, AgentCostUsd, AgentCostEstimated)
-                        VALUES ($id, $pipelineId, $columnId, $columnVisit, $title, $description, $acceptanceCriteria, $status, $priority, $sortOrder, $assignedTo, $createdBy, $createdAt, $updatedAt, $parentId, $blocksParent, $fireAt, $scheduleTarget, $agentTokens, $agentCostUsd, $agentCostEstimated)
+                        INSERT INTO target.Tickets (Id, PipelineId, ColumnId, ColumnVisit, Title, Description, AcceptanceCriteriaJson, Status, Priority, SortOrder, CreatedBy, CreatedAt, UpdatedAt, ParentId, BlocksParent, FireAt, ScheduleTarget, AgentTokens, AgentCostUsd, AgentCostEstimated)
+                        VALUES ($id, $pipelineId, $columnId, $columnVisit, $title, $description, $acceptanceCriteria, $status, $priority, $sortOrder, $createdBy, $createdAt, $updatedAt, $parentId, $blocksParent, $fireAt, $scheduleTarget, $agentTokens, $agentCostUsd, $agentCostEstimated)
                         """, TicketParameters(ticket, targetPipelineId, targetColumnIds[ticket.Status]));
 
                 foreach (var comment in transferTickets.SelectMany(t => t.Comments))
@@ -235,7 +227,7 @@ public sealed class TicketTransferService(
     }
 
     private static (string Name, object? Value)[] TicketParameters(Ticket t, int targetPipelineId, int targetColumnId) =>
-    [ ("$id", t.Id), ("$pipelineId", targetPipelineId), ("$columnId", targetColumnId), ("$columnVisit", t.ColumnVisit), ("$title", t.Title), ("$description", t.Description), ("$acceptanceCriteria", t.AcceptanceCriteriaJson), ("$status", t.Status), ("$priority", (int)t.Priority), ("$sortOrder", t.SortOrder), ("$assignedTo", t.AssignedTo), ("$createdBy", t.CreatedBy), ("$createdAt", t.CreatedAt), ("$updatedAt", t.UpdatedAt), ("$parentId", t.ParentId), ("$blocksParent", t.BlocksParent), ("$fireAt", t.FireAt), ("$scheduleTarget", t.ScheduleTarget), ("$agentTokens", t.AgentTokens), ("$agentCostUsd", t.AgentCostUsd), ("$agentCostEstimated", t.AgentCostEstimated) ];
+    [ ("$id", t.Id), ("$pipelineId", targetPipelineId), ("$columnId", targetColumnId), ("$columnVisit", t.ColumnVisit), ("$title", t.Title), ("$description", t.Description), ("$acceptanceCriteria", t.AcceptanceCriteriaJson), ("$status", t.Status), ("$priority", (int)t.Priority), ("$sortOrder", t.SortOrder), ("$createdBy", t.CreatedBy), ("$createdAt", t.CreatedAt), ("$updatedAt", t.UpdatedAt), ("$parentId", t.ParentId), ("$blocksParent", t.BlocksParent), ("$fireAt", t.FireAt), ("$scheduleTarget", t.ScheduleTarget), ("$agentTokens", t.AgentTokens), ("$agentCostUsd", t.AgentCostUsd), ("$agentCostEstimated", t.AgentCostEstimated) ];
 
     private static async Task ExecuteAsync(SqliteConnection connection, SqliteTransaction transaction, string sql, params (string Name, object? Value)[] parameters)
     {

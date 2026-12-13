@@ -58,6 +58,18 @@ public sealed class ChatService
             .ToListAsync();
     }
 
+    public async Task<List<ChatArchive>> ListArchivesAsync(string projectSlug)
+    {
+        await using var db = _projects.GetProjectDb(projectSlug);
+        await EnsureTableAsync(db);
+        return await db.ChatMessages.AsNoTracking()
+            .Where(m => m.TargetSlug != "owner-chat" && !m.TargetSlug.StartsWith("owner-chat#ticket-"))
+            .GroupBy(m => m.TargetSlug)
+            .Select(group => new ChatArchive(group.Key, group.Count(), group.Max(m => m.CreatedAt)))
+            .OrderByDescending(archive => archive.LastMessageAt)
+            .ToListAsync();
+    }
+
     public async Task<ChatMessagePage> ListPageAsync(
         string projectSlug, string targetSlug, int pageSize, int? beforeId = null)
     {
@@ -205,6 +217,8 @@ public sealed class ChatService
 }
 
 public sealed record ChatMessagePage(IReadOnlyList<ChatMessageRow> Messages, int? NextBeforeId);
+
+public sealed record ChatArchive(string Target, int MessageCount, string LastMessageAt);
 
 public sealed record ChatMemoryCandidate(string TargetSlug, int LatestMessageId, DateTime LastMessageAt,
     int LastConsolidatedMessageId, int AttemptCount);

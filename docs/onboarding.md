@@ -90,7 +90,7 @@ Routing is also the source of truth for allowed manual moves. A processor with d
 
 > Create a technical writer agent for this project. It should keep the English documentation aligned with repository changes without modifying product code. Let me review the setup before the agent runs for the first time.
 
-A custom agent needs a skill and a configured model. Review its identity in **Settings → Members**, then configure the column processor and project skills that own the work. Keep that processor disabled until the setup is reviewed. Recurring work belongs in column scheduled tasks. See [project template](./project-template.md) and [column processing](./column-workflows.md).
+Configure the column processor and project skills that own the work, including the processor model. Keep that processor disabled until the setup is reviewed. Recurring work belongs in column scheduled tasks. See [project template](./project-template.md) and [column processing](./column-workflows.md).
 
 ### Add a useful dashboard tile
 
@@ -107,10 +107,10 @@ KittyClaw can create the tile's `.dashboard/<tile-slug>/` files in the current w
 New boards use the pipelines and columns approved in the setup wizard; there is no mandatory `InProgress` column. Execution state is tracked separately from business columns.
 
 - Create a ticket with the `+` button in a column header.
-- Open a ticket to edit its title, description, priority, labels, assignee, status, comments, and schedule.
+- Open a ticket to edit its title, description, priority, labels, status, comments, and schedule.
 - Drag tickets between columns when the board is in manual sort mode.
 - Right-click a column to configure it or mark its visible tickets as read.
-- Use **Settings** to manage the workspace path, members, labels, and model configuration.
+- Use **Settings** to manage the workspace path, labels, and model configuration.
 
 **Scheduled** is for work that should enter another stage later. Set a date, time, and target column from the ticket panel; KittyClaw promotes the ticket when it becomes due. See [ticket scheduling](./ticket-scheduling.md).
 

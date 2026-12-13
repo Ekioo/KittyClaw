@@ -13,7 +13,7 @@ public sealed class CostReportServiceTests
         using var temp = new TempDir();
         var projects = new ProjectService(temp.Path);
         var project = await projects.CreateProjectAsync("Concurrent costs");
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var service = new CostReportService(projects, new PipelineService(projects), tickets);
         var day = DateOnly.FromDateTime(DateTime.Now);
         Write(projects.ResolveWorkspacePath(project), "cost-log.jsonl",
@@ -38,7 +38,7 @@ public sealed class CostReportServiceTests
         var projects = new ProjectService(temp.Path);
         var alpha = await projects.CreateProjectAsync("Alpha");
         var beta = await projects.CreateProjectAsync("Beta");
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var service = new CostReportService(projects, new PipelineService(projects), tickets);
         var day = DateOnly.FromDateTime(DateTime.Now);
 
@@ -66,7 +66,7 @@ public sealed class CostReportServiceTests
         using var temp = new TempDir();
         var projects = new ProjectService(temp.Path);
         var project = await projects.CreateProjectAsync("Pipeline project");
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var ticket = await tickets.CreateTicketAsync(project.Slug, "Old record");
         var service = new CostReportService(projects, new PipelineService(projects), tickets);
         var day = DateOnly.FromDateTime(DateTime.Now);
@@ -91,7 +91,7 @@ public sealed class CostReportServiceTests
         var projects = new ProjectService(temp.Path);
         var alpha = await projects.CreateProjectAsync("Alpha models");
         var beta = await projects.CreateProjectAsync("Beta models");
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var service = new CostReportService(projects, new PipelineService(projects), tickets);
         var day = DateOnly.FromDateTime(DateTime.Now);
         Write(projects.ResolveWorkspacePath(alpha), "cost-log.jsonl",
@@ -117,7 +117,7 @@ public sealed class CostReportServiceTests
         using var temp = new TempDir();
         var projects = new ProjectService(temp.Path);
         var project = await projects.CreateProjectAsync("Unknown model filter");
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var service = new CostReportService(projects, new PipelineService(projects), tickets);
         var day = DateOnly.FromDateTime(DateTime.Now);
         Write(projects.ResolveWorkspacePath(project), "cost-log.jsonl",
@@ -137,7 +137,7 @@ public sealed class CostReportServiceTests
         using var temp = new TempDir();
         var projects = new ProjectService(temp.Path);
         var project = await projects.CreateProjectAsync("Unknown pipeline project");
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var service = new CostReportService(projects, new PipelineService(projects), tickets);
         var day = DateOnly.FromDateTime(DateTime.Now);
         Write(projects.ResolveWorkspacePath(project), "cost-log.jsonl",
@@ -159,7 +159,7 @@ public sealed class CostReportServiceTests
         using var temp = new TempDir();
         var projects = new ProjectService(temp.Path);
         var project = await projects.CreateProjectAsync("Legacy costs");
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var ticket = await tickets.CreateTicketAsync(project.Slug, "Legacy ticket");
         var service = new CostReportService(projects, new PipelineService(projects), tickets);
         var day = DateOnly.FromDateTime(DateTime.Now);
@@ -183,7 +183,7 @@ public sealed class CostReportServiceTests
         using var temp = new TempDir();
         var projects = new ProjectService(temp.Path);
         var project = await projects.CreateProjectAsync("Local day project");
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var service = new CostReportService(projects, new PipelineService(projects), tickets);
         var localDay = new DateOnly(2026, 8, 11);
         var localBoundary = localDay.ToDateTime(new TimeOnly(0, 30), DateTimeKind.Unspecified);
@@ -206,7 +206,7 @@ public sealed class CostReportServiceTests
     {
         using var temp = new TempDir();
         var projects = new ProjectService(temp.Path);
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var empty = new CostReportService(projects, new PipelineService(projects), tickets);
         var day = DateOnly.FromDateTime(DateTime.Now);
         Assert.Equal(0m, (await empty.GetReportAsync(new(day, day))).TotalUsd);
@@ -230,7 +230,7 @@ public sealed class CostReportServiceTests
         var beta = await projects.CreateProjectAsync("Beta RTK");
         await projects.SaveRtkEnabledAsync(alpha.Slug, true);
         await projects.SaveRtkEnabledAsync(beta.Slug, true);
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var day = DateOnly.FromDateTime(DateTime.Now);
         var reader = new StubRtkSavingsReader(new Dictionary<string, IReadOnlyList<RtkDailySavings>>
         {
@@ -270,7 +270,7 @@ public sealed class CostReportServiceTests
         var projects = new ProjectService(temp.Path);
         var project = await projects.CreateProjectAsync("Savings only");
         await projects.SaveRtkEnabledAsync(project.Slug, true);
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var day = DateOnly.FromDateTime(DateTime.Now);
         var reader = new StubRtkSavingsReader(new Dictionary<string, IReadOnlyList<RtkDailySavings>>
         {
@@ -295,7 +295,7 @@ public sealed class CostReportServiceTests
         using var temp = new TempDir();
         var projects = new ProjectService(temp.Path);
         var project = await projects.CreateProjectAsync("Stacked day");
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var service = new CostReportService(projects, new PipelineService(projects), tickets);
         var day = DateOnly.FromDateTime(DateTime.Now);
         Write(projects.ResolveWorkspacePath(project), "cost-log.jsonl",
@@ -318,7 +318,7 @@ public sealed class CostReportServiceTests
         var projects = new ProjectService(temp.Path);
         var project = await projects.CreateProjectAsync("Daily RTK");
         await projects.SaveRtkEnabledAsync(project.Slug, true);
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var day = DateOnly.FromDateTime(DateTime.Now);
         var reader = new StubRtkSavingsReader(new Dictionary<string, IReadOnlyList<RtkDailySavings>>
         {
@@ -357,7 +357,7 @@ public sealed class CostReportServiceTests
         var projects = new ProjectService(temp.Path);
         var project = await projects.CreateProjectAsync("Unpriced RTK");
         await projects.SaveRtkEnabledAsync(project.Slug, true);
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var day = DateOnly.FromDateTime(DateTime.Now);
         var reader = new StubRtkSavingsReader(new Dictionary<string, IReadOnlyList<RtkDailySavings>>
         {
@@ -382,7 +382,7 @@ public sealed class CostReportServiceTests
         var projects = new ProjectService(temp.Path);
         var project = await projects.CreateProjectAsync("Filtered daily RTK");
         await projects.SaveRtkEnabledAsync(project.Slug, true);
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var day = DateOnly.FromDateTime(DateTime.Now);
         var reader = new StubRtkSavingsReader(new Dictionary<string, IReadOnlyList<RtkDailySavings>>
         {

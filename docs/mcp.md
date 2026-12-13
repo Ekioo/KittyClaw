@@ -79,12 +79,12 @@ The server exposes board, management and observability tools. Reconnect clients 
 | Tool | Maps to | Notes |
 |---|---|---|
 | `list_projects` | `GET /api/projects` | Discover project slugs |
-| `list_tickets` | `GET /api/projects/{slug}/tickets` | Optional status, assignee, search, priority, creator and parent filters |
+| `list_tickets` | `GET /api/projects/{slug}/tickets` | Optional status, search, priority, creator and parent filters |
 | `get_ticket` | `GET /api/projects/{slug}/tickets/{id}` | Ticket details with paginated comments/activity and acceptance criteria with evidence |
 | `create_ticket` | `POST /api/projects/{slug}/tickets` | Defaults mirror REST: `Backlog`, `NiceToHave`, author `owner` |
 | `comment_ticket` | `POST .../tickets/{id}/comments` | |
 | `move_ticket` | `PATCH .../tickets/{id}/status` | Status must match a column name |
-| `board_overview` | `GET .../columns` + `GET .../members` | Columns (in order) + valid assignees |
+| `board_overview` | `GET .../columns` | Columns (in order) |
 | `save_acceptance_criterion` | `POST .../tickets/{id}/acceptance-criteria` or `PUT .../acceptance-criteria/{criterionId}` | Omit `criterionId` to add; pass it to update one criterion. Updates replace that criterion's evidence. |
 | `delete_acceptance_criterion` | `DELETE .../tickets/{id}/acceptance-criteria/{criterionId}` | Deletes one criterion and its evidence; returns a boolean |
 
@@ -95,14 +95,13 @@ Acceptance-criteria tools take `project`, ticket `id` and, for updates/deletions
 The original seven tools keep their names; `get_ticket` and `list_tickets` have pagination arguments. New management tools take `project` (a slug), resource IDs, and a typed `request` object for fields. The MCP schema describes nested request properties, enum values and defaults. For example:
 
 ```json
-{"project":"my-project","id":42,"request":{"author":"owner","title":"Clarified scope","priority":"Required","assignedTo":"reviewer","status":"Review","expectedStatus":"InProgress"}}
+{"project":"my-project","id":42,"request":{"author":"owner","title":"Clarified scope","priority":"Required","status":"Review","expectedStatus":"InProgress"}}
 ```
 
 | Area | Tools |
 |---|---|
 | Tickets | `update_ticket`, `insert_ticket_image`, `schedule_ticket`, `delete_ticket`, `set_ticket_parent`, `remove_ticket_parent`, `add_ticket_dependency`, `remove_ticket_dependency`, `update_ticket_comment`, `delete_ticket_comment`, `reorder_ticket`, `transfer_ticket`, `get_ticket_evidence`, `get_ticket_brief` |
 | Projects | `create_project`, `get_project`, `update_project`, `toggle_project_pause`, `configure_local_model` |
-| Members | `create_member`, `update_member`, `delete_member` |
 | Columns | `list_columns`, `create_column`, `update_column`, `delete_column`, `reorder_column` |
 | Pipelines | `list_pipelines`, `create_pipeline`, `update_pipeline` |
 | ColumnProcessors | `get_column_processor`, `save_column_processor`, `delete_column_processor` |

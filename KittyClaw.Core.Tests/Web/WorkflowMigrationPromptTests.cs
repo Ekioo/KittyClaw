@@ -65,7 +65,7 @@ public sealed class WorkflowMigrationPromptTests
         var labels = new List<Label> { new() { Id = 1, Name = "editorial", Color = "#fff" } };
         var tickets = Enumerable.Range(1, 1_500).Select(id => new TicketSummary(
             id, $"Representative ticket {id}", new string('d', 2_000), id % 2 == 0 ? "Todo" : "Review",
-            TicketPriority.NiceToHave, id, null, "owner", DateTime.UtcNow.AddDays(-id), DateTime.UtcNow.AddMinutes(-id),
+            TicketPriority.NiceToHave, id, "owner", DateTime.UtcNow.AddDays(-id), DateTime.UtcNow.AddMinutes(-id),
             labels, 0, null, id % 5 == 0 ? 1 : null, []) { PipelineId = 1 }).ToList();
 
         var prompt = WorkflowMigrationPlanner.BuildAnalysisPrompt([pipeline], columns, tickets, "fr");
@@ -468,7 +468,7 @@ public sealed class WorkflowMigrationPromptTests
 
     private static TicketSummary Ticket(int id, string status, int pipelineId, int? columnId) =>
         new(id, $"Ticket {id}", "Description", status, TicketPriority.Required, 0,
-            null, "owner", DateTime.UtcNow, DateTime.UtcNow, [], 0, null, null, [])
+            "owner", DateTime.UtcNow, DateTime.UtcNow, [], 0, null, null, [])
         {
             PipelineId = pipelineId,
             ColumnId = columnId,

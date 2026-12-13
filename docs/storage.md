@@ -7,7 +7,7 @@ Persists all KittyClaw data locally. Splits app-wide state from per-project data
 
 Under `%APPDATA%/KittyClaw/`:
 - `registry.db` — SQLite project registry (slug, name, workspace path, …).
-- `projects/{slug}.db` — per-project SQLite DB (tickets, comments, labels, columns, members, and [ticket schedules](./ticket-scheduling.md)).
+- `projects/{slug}.db` — per-project SQLite DB (tickets, comments, labels, columns, and [ticket schedules](./ticket-scheduling.md)).
 - `uploads/` — uploaded images referenced by descriptions and comments.
 - `runs/{runId}.json` — agent run snapshots (events, status, exit code).
 - `settings.json` — language + onboarding flag.
@@ -24,7 +24,7 @@ Inside each workspace:
 ## Key components
 - `KittyClaw.Core/Data/` — EF Core contexts and inline migrations (`CREATE TABLE IF NOT EXISTS` + `ALTER TABLE ADD COLUMN` in try/catch).
 - `KittyClaw.Core/Services/ProjectService.cs` — registry CRUD.
-- `KittyClaw.Core/Services/TicketService.cs`, `ColumnService.cs`, `LabelService.cs`, `MemberService.cs`, `ChatService.cs` — per-project domain services.
+- `KittyClaw.Core/Services/TicketService.cs`, `ColumnService.cs`, `LabelService.cs`, `ChatService.cs` — per-project domain services.
 - `KittyClaw.Core/Services/TicketTransferService.cs` — failure-safe, cross-database [ticket transfers](./ticket-transfer.md) with preflight validation and rollback.
 - `KittyClaw.Core/Services/AppSettingsService.cs` — `settings.json` reader/writer.
 

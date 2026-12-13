@@ -7,7 +7,6 @@ public record TicketSummary(
     string Status,
     TicketPriority Priority,
     int SortOrder,
-    string? AssignedTo,
     string CreatedBy,
     DateTime CreatedAt,
     DateTime UpdatedAt,
@@ -38,7 +37,7 @@ public record TicketSummary(
     public int UnresolvedBlockerCount { get; init; }
 }
 
-public record SubTicketInfo(int Id, string Title, string Status, string? AssignedTo)
+public record SubTicketInfo(int Id, string Title, string Status)
 {
     public int PipelineId { get; init; }
     public int? ColumnId { get; init; }

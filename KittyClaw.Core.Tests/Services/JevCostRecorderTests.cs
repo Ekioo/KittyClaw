@@ -17,7 +17,7 @@ public sealed class JevCostRecorderTests
         using var temp = new TempDir();
         var projects = new ProjectService(temp.Path);
         var project = await projects.CreateProjectAsync("JEV costs");
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var ticket = await tickets.CreateTicketAsync(project.Slug, "Review work");
         var tracker = new CostTracker();
         var reports = new CostReportService(projects, new PipelineService(projects), tickets, null, tracker);
@@ -62,7 +62,7 @@ public sealed class JevCostRecorderTests
         var processors = new ColumnProcessorService(projects, new ProjectSkillService(projects));
         var processor = await processors.SaveAsync(project.Slug, board[0].Id, "Qualify", "Qualify work", null,
             true, 20, [], [], [], defaultTargetColumnId: board[1].Id, jevObservationOnly: true);
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var ticket = await tickets.CreateTicketAsync(project.Slug, "Check request", status: board[0].Name, pipelineId: board[0].PipelineId, columnId: board[0].Id);
         var reports = new CostReportService(projects, new PipelineService(projects), tickets);
         var tracker = new CostTracker();
@@ -86,7 +86,7 @@ public sealed class JevCostRecorderTests
         using var temp = new TempDir();
         var projects = new ProjectService(temp.Path);
         var project = await projects.CreateProjectAsync("Legacy JEV usage");
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var ticket = await tickets.CreateTicketAsync(project.Slug, "Historical qualification");
         var proposal = new JevRoutingProposal("old", ticket.ColumnId!.Value, DateTime.UtcNow,
             "jev-1.14.0", "none", 1, new() { ["none"] = 1 }, new() { ["none"] = "No route" }, null,
@@ -123,7 +123,7 @@ public sealed class JevCostRecorderTests
         using var temp = new TempDir();
         var projects = new ProjectService(temp.Path);
         var project = await projects.CreateProjectAsync("Missing usage");
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var ticket = await tickets.CreateTicketAsync(project.Slug, "Review");
         var reports = new CostReportService(projects, new PipelineService(projects), tickets);
         var recorder = new JevCostRecorder(projects, new CostTracker(), reports, NullLogger<JevCostRecorder>.Instance);

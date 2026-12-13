@@ -125,8 +125,8 @@ public class RunTokenUsageTests : IDisposable
         var project = await projects.CreateProjectAsync("usage-recorder");
         var workspace = projects.ResolveWorkspacePath(project);
         Directory.CreateDirectory(workspace);
-        var members = new MemberService(projects);
-        var tickets = new TicketService(projects, members);
+
+        var tickets = new TicketService(projects);
         var ticket = await tickets.CreateTicketAsync(project.Slug, "Costly work");
 
         var run = NewRun("rec-run", ticket.Id, project.Slug);
@@ -169,8 +169,8 @@ public class RunTokenUsageTests : IDisposable
         using var tmp = new TempDir();
         var projects = new ProjectService(tmp.Path);
         var project = await projects.CreateProjectAsync("estimated-recorder");
-        var members = new MemberService(projects);
-        var tickets = new TicketService(projects, members);
+
+        var tickets = new TicketService(projects);
         var ticket = await tickets.CreateTicketAsync(project.Slug, "Estimated work");
         var run = NewRun("estimated-rec", ticket.Id, project.Slug);
         run.AddUsage(100, 20, 0, 0, 0.0011m, costIsEstimated: true);

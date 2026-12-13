@@ -10,7 +10,6 @@ namespace KittyClaw.Core.Services;
 public class TicketService
 {
     private readonly ProjectService _projectService;
-    private readonly MemberService _memberService;
     private readonly ColumnProcessorService? _columnProcessors;
     private readonly Lazy<JevWorkReviewService>? _jevReviews;
     private readonly SemaphoreSlim _scheduledPromotionLock = new(1, 1);
@@ -90,7 +89,6 @@ public class TicketService
                     AcceptanceCriteria = draft.AcceptanceCriteria.Select(text => new TicketAcceptanceCriterion(
                         Guid.NewGuid().ToString("N"), text.Trim(), AcceptanceStatus.Pending)).ToList()
                 };
-                ColumnAssignmentPolicy.Apply(child, null, column);
                 db.Tickets.Add(child);
                 children.Add(child);
             }
@@ -187,12 +185,10 @@ public class TicketService
 
     public TicketService(
         ProjectService projectService,
-        MemberService memberService,
         ColumnProcessorService? columnProcessors = null,
         ILogger<TicketService>? logger = null, Lazy<JevWorkReviewService>? jevReviews = null)
     {
         _projectService = projectService;
-        _memberService = memberService;
         _columnProcessors = columnProcessors;
         _logger = logger;
         _jevReviews = jevReviews;
@@ -282,10 +278,6 @@ public class TicketService
         MigrationGate.RunOnceAsync(db, "tickets-sortorder", static d =>
             MigrationGate.AddColumnIfMissingAsync(d, "ALTER TABLE Tickets ADD COLUMN SortOrder INTEGER NOT NULL DEFAULT 0"));
 
-    private static Task EnsureAssignedToColumnAsync(TodoDbContext db) =>
-        MigrationGate.RunOnceAsync(db, "tickets-assignedto", static d =>
-            MigrationGate.AddColumnIfMissingAsync(d, "ALTER TABLE Tickets ADD COLUMN AssignedTo TEXT NULL"));
-
     private static Task EnsureParentIdColumnAsync(TodoDbContext db) =>
         MigrationGate.RunOnceAsync(db, "tickets-parentid", static d =>
             MigrationGate.AddColumnIfMissingAsync(d, "ALTER TABLE Tickets ADD COLUMN ParentId INTEGER NULL"));
@@ -339,26 +331,25 @@ public class TicketService
             await d.Database.ExecuteSqlRawAsync("CREATE INDEX IF NOT EXISTS IX_Comments_TicketId ON Comments(TicketId)");
         });
 
-    public async Task<List<TicketSummary>> ListTicketsAsync(string projectSlug, string? statusFilter = null, TicketPriority? priorityFilter = null, string? assignedTo = null, string? createdBy = null, string? search = null, int? parentId = null) =>
-        (await LoadTicketsAsync(projectSlug, statusFilter, priorityFilter, assignedTo, createdBy, search, parentId)).Items.ToList();
+    public async Task<List<TicketSummary>> ListTicketsAsync(string projectSlug, string? statusFilter = null, TicketPriority? priorityFilter = null, string? createdBy = null, string? search = null, int? parentId = null) =>
+        (await LoadTicketsAsync(projectSlug, statusFilter, priorityFilter, createdBy, search, parentId)).Items.ToList();
 
     public Task<PageResult<TicketSummary>> ListTicketsPageAsync(string projectSlug, PageRequest pagination,
-        string? statusFilter = null, TicketPriority? priorityFilter = null, string? assignedTo = null,
+        string? statusFilter = null, TicketPriority? priorityFilter = null,
         string? createdBy = null, string? search = null, int? parentId = null)
     {
         pagination.Validate();
-        return LoadTicketsAsync(projectSlug, statusFilter, priorityFilter, assignedTo, createdBy, search, parentId, pagination);
+        return LoadTicketsAsync(projectSlug, statusFilter, priorityFilter, createdBy, search, parentId, pagination);
     }
 
     private async Task<PageResult<TicketSummary>> LoadTicketsAsync(string projectSlug, string? statusFilter,
-        TicketPriority? priorityFilter, string? assignedTo, string? createdBy, string? search, int? parentId,
+        TicketPriority? priorityFilter, string? createdBy, string? search, int? parentId,
         PageRequest? pagination = null)
     {
         await using var db = _projectService.GetProjectDb(projectSlug);
         await EnsureActivityTableAsync(db);
         await EnsureLabelTablesAsync(db);
         await EnsureSortOrderColumnAsync(db);
-        await EnsureAssignedToColumnAsync(db);
         await EnsureParentIdColumnAsync(db);
         await EnsureScheduleColumnsAsync(db);
         await EnsureAgentUsageColumnsAsync(db);
@@ -369,8 +360,6 @@ public class TicketService
             query = query.Where(t => t.Status == statusFilter);
         if (priorityFilter.HasValue)
             query = query.Where(t => t.Priority == priorityFilter.Value);
-        if (assignedTo is not null)
-            query = query.Where(t => t.AssignedTo == assignedTo);
         if (createdBy is not null)
             query = query.Where(t => t.CreatedBy == createdBy);
         if (parentId is not null)
@@ -384,7 +373,7 @@ public class TicketService
         var allTickets = await query
             .Select(t => new TicketSummary(
                 t.Id, t.Title, t.Description, t.Status, t.Priority, t.SortOrder,
-                t.AssignedTo, t.CreatedBy, t.CreatedAt, t.UpdatedAt,
+                t.CreatedBy, t.CreatedAt, t.UpdatedAt,
                 t.Labels,
                 t.Comments.Count,
                 t.Activities.Max(a => (DateTime?)a.CreatedAt),
@@ -408,7 +397,7 @@ public class TicketService
         var childRows = parentIds.Count > 0
             ? await db.Tickets
                 .Where(t => t.ParentId != null && parentIds.Contains(t.ParentId!.Value))
-                .Select(t => new { t.ParentId, t.PipelineId, t.ColumnId, t.BlocksParent, t.Status, t.Id, t.Title, t.AssignedTo })
+                .Select(t => new { t.ParentId, t.PipelineId, t.ColumnId, t.BlocksParent, t.Status, t.Id, t.Title })
                 .ToListAsync()
             : [];
         var childColumnIds = childRows.Where(x => x.ColumnId is not null).Select(x => x.ColumnId!.Value).Distinct().ToList();
@@ -416,7 +405,7 @@ public class TicketService
             .ToDictionaryAsync(c => c.Id, c => c.Role);
         var subsByParent = childRows
             .GroupBy(x => x.ParentId!.Value)
-            .ToDictionary(g => g.Key, g => g.Select(x => new SubTicketInfo(x.Id, x.Title, x.Status, x.AssignedTo)
+            .ToDictionary(g => g.Key, g => g.Select(x => new SubTicketInfo(x.Id, x.Title, x.Status)
             {
                 PipelineId = x.PipelineId,
                 ColumnId = x.ColumnId,
@@ -506,7 +495,6 @@ public class TicketService
         await EnsureActivityTableAsync(db);
         await EnsureLabelTablesAsync(db);
         await EnsureParentIdColumnAsync(db);
-        await EnsureAssignedToColumnAsync(db);
         await EnsureScheduleColumnsAsync(db);
         await EnsureAgentUsageColumnsAsync(db);
         await EnsureTicketDependenciesTableAsync(db);
@@ -543,7 +531,7 @@ public class TicketService
         ticket.SubTickets = await db.Tickets
             .Where(t => t.ParentId == ticketId)
             .OrderBy(t => t.SortOrder).ThenBy(t => t.CreatedAt)
-            .Select(t => new SubTicketInfo(t.Id, t.Title, t.Status, t.AssignedTo)
+            .Select(t => new SubTicketInfo(t.Id, t.Title, t.Status)
             {
                 PipelineId = t.PipelineId,
                 ColumnId = t.ColumnId,
@@ -748,7 +736,6 @@ public class TicketService
         if (tokens <= 0 && costUsd <= 0) return;
         await using var db = _projectService.GetProjectDb(projectSlug);
         await EnsureSortOrderColumnAsync(db);
-        await EnsureAssignedToColumnAsync(db);
         await EnsureParentIdColumnAsync(db);
         await EnsureScheduleColumnsAsync(db);
         await EnsureAgentUsageColumnsAsync(db);
@@ -763,7 +750,7 @@ public class TicketService
     public async Task<Ticket> CreateTicketAsync(
         string projectSlug, string title, string description = "", string createdBy = "owner",
         string status = "Backlog", List<int>? labelIds = null,
-        TicketPriority priority = TicketPriority.NiceToHave, string? assignedTo = null,
+        TicketPriority priority = TicketPriority.NiceToHave,
         int? parentId = null, int? pipelineId = null, int? columnId = null,
         bool blocksParent = true, List<string>? acceptanceCriteria = null, IReadOnlyList<TicketDescriptionImage>? descriptionImages = null)
     {
@@ -777,12 +764,9 @@ public class TicketService
         await creationGate.WaitAsync();
         try
         {
-        if (!string.IsNullOrEmpty(assignedTo) && !await _memberService.MemberExistsAsync(projectSlug, assignedTo))
-            throw new InvalidOperationException($"Le membre '{assignedTo}' n'existe pas.");
         await using var db = _projectService.GetProjectDb(projectSlug);
         await EnsureActivityTableAsync(db);
         await EnsureLabelTablesAsync(db);
-        await EnsureAssignedToColumnAsync(db);
         await EnsureParentIdColumnAsync(db);
         if (images is not null) await TicketAttachmentService.EnsureSchemaAsync(db);
         // Reject unknown statuses so the ticket is never created into a column the board
@@ -808,13 +792,11 @@ public class TicketService
             Status = status,
             Priority = priority,
             SortOrder = maxSort + 1,
-            AssignedTo = assignedTo,
             ParentId = parentId,
             BlocksParent = blocksParent,
             AcceptanceCriteria = (acceptanceCriteria ?? []).Select(text => new TicketAcceptanceCriterion(
                 Guid.NewGuid().ToString("N"), text.Trim())).ToList(),
         };
-        ColumnAssignmentPolicy.Apply(ticket, null, column);
         if (labelIds is { Count: > 0 })
         {
             var labels = await db.Labels.Where(l => labelIds.Contains(l.Id)).ToListAsync();
@@ -872,7 +854,6 @@ public class TicketService
         var sourceColumn = ticket.ColumnId is int sourceColumnId
             ? await db.BoardColumns.FindAsync(sourceColumnId)
             : null;
-        ColumnAssignmentPolicy.Apply(ticket, sourceColumn, scheduledColumn);
         ticket.Status = scheduledColumn.Name;
         ticket.ColumnId = scheduledColumn.Id;
         ticket.FireAt = fireAt;
@@ -949,7 +930,6 @@ public class TicketService
                     $"la colonne cible planifiée '{target}' est absente du pipeline #{ticket.PipelineId}.", ex);
             }
             target = targetColumn.Name;
-            ColumnAssignmentPolicy.Apply(ticket, currentColumn, targetColumn);
             ticket.Status = target;
             ticket.ColumnId = targetColumn.Id;
             ticket.FireAt = null;
@@ -973,16 +953,16 @@ public class TicketService
 
     /// <summary>
     /// Updates any combination of ticket fields — status included — in ONE SQLite write,
-    /// so a hand-off like {status, assignedTo} can never be observed half-applied by the
-    /// automation engine (backport analysis §2.2). Status changes go through the same
+    /// so status and other fields cannot be observed half-applied by the
+    /// automation engine. Status changes go through the same
     /// semantics as the dedicated move path: target column validated, Scheduled cleanup,
     /// activity entry, and the TicketStatusChanged signal raised only after the full
     /// state is committed. <paramref name="expectedStatus"/> is optimistic concurrency:
     /// when set, the update only applies if the ticket is still in that status —
     /// otherwise <see cref="TicketTransitionConflictException"/> (mapped to HTTP 409).
     /// </summary>
-    public Task<Ticket?> UpdateTicketAsync(string projectSlug, int ticketId, string? title = null, string? description = null, string author = "owner", TicketPriority? priority = null, string? assignedTo = null, string? status = null, string? expectedStatus = null, int? pipelineId = null, int? columnId = null, bool? blocksParent = null, bool enforceRouting = false, string? comment = null)
-        => UpdateTicketCoreAsync(projectSlug, ticketId, title, description, author, priority, assignedTo,
+    public Task<Ticket?> UpdateTicketAsync(string projectSlug, int ticketId, string? title = null, string? description = null, string author = "owner", TicketPriority? priority = null, string? status = null, string? expectedStatus = null, int? pipelineId = null, int? columnId = null, bool? blocksParent = null, bool enforceRouting = false, string? comment = null)
+        => UpdateTicketCoreAsync(projectSlug, ticketId, title, description, author, priority,
             status, expectedStatus, pipelineId, columnId, blocksParent, enforceRouting, comment);
 
     public async Task<(Ticket? Ticket, string[] AttachmentIds)> UpdateDescriptionAsync(string slug, int ticketId,
@@ -999,18 +979,15 @@ public class TicketService
         UpdateTicketCoreAsync(slug, ticketId, author: author, columnId: targetColumnId,
             enforceRouting: true, expectedUpdatedAt: expectedUpdatedAt, atomicDecision: atomicDecision, comment: comment);
 
-    private async Task<Ticket?> UpdateTicketCoreAsync(string projectSlug, int ticketId, string? title = null, string? description = null, string author = "owner", TicketPriority? priority = null, string? assignedTo = null, string? status = null, string? expectedStatus = null, int? pipelineId = null, int? columnId = null, bool? blocksParent = null, bool enforceRouting = false, string? comment = null, DateTime? expectedUpdatedAt = null,
+    private async Task<Ticket?> UpdateTicketCoreAsync(string projectSlug, int ticketId, string? title = null, string? description = null, string author = "owner", TicketPriority? priority = null, string? status = null, string? expectedStatus = null, int? pipelineId = null, int? columnId = null, bool? blocksParent = null, bool enforceRouting = false, string? comment = null, DateTime? expectedUpdatedAt = null,
         Func<TodoDbContext, Ticket, Task>? atomicDecision = null, TicketAttachmentService.PreparedDescriptionImages? descriptionImages = null)
     {
         if (string.IsNullOrWhiteSpace(author))
             throw new InvalidOperationException("Le champ 'author' est requis.");
         if (comment is not null && string.IsNullOrWhiteSpace(comment))
             throw new InvalidOperationException("Le champ 'comment' ne peut pas être vide.");
-        if (!string.IsNullOrEmpty(assignedTo) && !await _memberService.MemberExistsAsync(projectSlug, assignedTo))
-            throw new InvalidOperationException($"Le membre '{assignedTo}' n'existe pas.");
         await using var db = _projectService.GetProjectDb(projectSlug);
         await EnsureActivityTableAsync(db);
-        await EnsureAssignedToColumnAsync(db);
         await EnsureScheduleColumnsAsync(db);
         if (descriptionImages is not null) await TicketAttachmentService.EnsureSchemaAsync(db);
         await using var imageTransaction = descriptionImages is null ? null : await db.Database.BeginTransactionAsync();
@@ -1057,7 +1034,6 @@ public class TicketService
             ticket.Status = status!;
             ticket.ColumnId = destination!.Id;
             ticket.PipelineId = destination.PipelineId;
-            var assignmentChangedByRole = ColumnAssignmentPolicy.Apply(ticket, source, destination);
             if (ticket.FireAt is not null && !IsScheduledColumnName(destination.Name))
             {
                 // Leaving Scheduled cancels the pending promotion — otherwise the stale
@@ -1071,19 +1047,7 @@ public class TicketService
                 Author = author,
                 Text = $"a déplacé le ticket : {oldStatus} → {status}"
             });
-            if (assignmentChangedByRole)
-            {
-                db.ActivityEntries.Add(new ActivityEntry
-                {
-                    TicketId = ticketId,
-                    Author = "KittyClaw",
-                    Text = destination.Role == ColumnRole.OwnerAction
-                        ? "requiert une action du Owner"
-                        : "a retiré l’affectation Owner automatique"
-                });
-            }
         }
-
         if (title is not null && title != ticket.Title)
         {
             var old = ticket.Title;
@@ -1114,17 +1078,6 @@ public class TicketService
                 TicketId = ticketId,
                 Author = author,
                 Text = $"a changé la priorité : {PriorityLabel(old)} → {PriorityLabel(priority.Value)}"
-            });
-        }
-        if (assignedTo is not null && assignedTo != ticket.AssignedTo)
-        {
-            var old = ticket.AssignedTo ?? "personne";
-            ticket.AssignedTo = assignedTo.Length == 0 ? null : assignedTo;
-            db.ActivityEntries.Add(new ActivityEntry
-            {
-                TicketId = ticketId,
-                Author = author,
-                Text = $"a assigné le ticket : {old} → {ticket.AssignedTo ?? "personne"}"
             });
         }
         if (blocksParent is not null && blocksParent != ticket.BlocksParent)
@@ -1406,7 +1359,6 @@ public class TicketService
         await EnsureRoutingAllowsManualMoveAsync(projectSlug, db, source, destination, enforceRouting);
         ticket.Status = newStatus;
         ticket.ColumnId = destination.Id;
-        ColumnAssignmentPolicy.Apply(ticket, source, destination);
         ticket.UpdatedAt = DateTime.UtcNow;
         if (statusChanged && ticket.FireAt is not null && !IsScheduledColumnName(destination.Name))
         {
@@ -1494,7 +1446,6 @@ public class TicketService
         await using var db = _projectService.GetProjectDb(projectSlug);
         await EnsureLabelTablesAsync(db);
         await EnsureSortOrderColumnAsync(db);
-        await EnsureAssignedToColumnAsync(db);
         await EnsureActivityTableAsync(db);
 
         var mentionPattern = $"@{handle}";

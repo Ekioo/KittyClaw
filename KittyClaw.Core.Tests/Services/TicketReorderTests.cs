@@ -9,8 +9,8 @@ public sealed class TicketReorderTests
     {
         var projects = new ProjectService(tmp.Path);
         var project = projects.CreateProjectAsync("reorder-test").GetAwaiter().GetResult();
-        var members = new MemberService(projects);
-        var tickets = new TicketService(projects, members);
+
+        var tickets = new TicketService(projects);
         return (tickets, project.Slug);
     }
 

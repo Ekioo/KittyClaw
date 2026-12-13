@@ -1603,7 +1603,7 @@ public sealed class WorktreeMergeQueueServiceTests
         var projectB = await fixture.Projects.CreateProjectAsync("merge-queue-b");
         await fixture.Projects.UpdateProjectAsync(projectB.Slug, fixture.Workspace);
         await fixture.Projects.UpdateProjectAsync(projectB.Slug, null, worktreesEnabled: true, integrationBranch: "integration");
-        var ticketsB = new TicketService(fixture.Projects, new MemberService(fixture.Projects));
+        var ticketsB = new TicketService(fixture.Projects);
         var worktreesB = new TicketWorktreeService(fixture.Projects, ticketsB);
         var queueB = new WorktreeMergeQueueService(fixture.Projects, worktreesB);
         // Offset project B ticket ids so the two projects use distinct worktree folders and branches.
@@ -1658,7 +1658,7 @@ public sealed class WorktreeMergeQueueServiceTests
             await projects.UpdateProjectAsync(project.Slug, workspace);
             await projects.UpdateProjectAsync(project.Slug, null, worktreesEnabled: true, integrationBranch: "integration",
                 repositoryPath: nested ? Path.GetRelativePath(workspace, repository) : null);
-            var tickets = new TicketService(projects, new MemberService(projects));
+            var tickets = new TicketService(projects);
             var worktrees = new TicketWorktreeService(projects, tickets);
             return new Fixture(root, workspace, repository, project.Slug, projects, tickets, worktrees);
         }

@@ -55,7 +55,7 @@ public sealed class JevQualificationTests
         var processors = new ColumnProcessorService(projects, new ProjectSkillService(projects));
         var processor = await processors.SaveAsync(slug, board[0].Id, "Worker", "Do the work", null,
             true, 20, [], [], [], defaultTargetColumnId: board[1].Id);
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var ticket = await tickets.CreateTicketAsync(slug, "Work first", columnId: board[0].Id, pipelineId: board[0].PipelineId);
         var vault = new ProjectSecretVault(temp.Path, new TestSecretProtector());
         await vault.SetAsync(slug, JevQualificationService.SecretName, "fixture-key");
@@ -82,7 +82,7 @@ public sealed class JevQualificationTests
         var processors = new ColumnProcessorService(projects, new ProjectSkillService(projects));
         var processor = await processors.SaveAsync(slug, board[0].Id, "Qualifier", "Qualify tickets", null,
             true, 20, [], [], [], defaultTargetColumnId: board[1].Id, jevObservationOnly: true, jevFallbackToAgent: fallback);
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var ticket = await tickets.CreateTicketAsync(slug, "Needs normal processing", columnId: board[0].Id, pipelineId: board[0].PipelineId);
         var vault = new ProjectSecretVault(temp.Path, new TestSecretProtector());
         var handler = new FakeHandler(board[1].Id);
@@ -119,7 +119,7 @@ public sealed class JevQualificationTests
         var context = JevQualificationService.RecommendationProcessor(null, source, board);
         Assert.DoesNotContain(context.Routes, r => r.TargetColumnId == source.Id);
         Assert.Contains(context.Routes, r => r.TargetColumnId == target.Id);
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var ticket = await tickets.CreateTicketAsync(slug, "What should happen next?", columnId: source.Id, pipelineId: source.PipelineId);
         var vault = new ProjectSecretVault(temp.Path, new TestSecretProtector());
         await vault.SetAsync(slug, JevQualificationService.SecretName, "fixture-key");
@@ -166,7 +166,7 @@ public sealed class JevQualificationTests
         processor = await processors.SaveAsync(project.Slug, source.Id, "Qualification", "Qualify tickets", null,
             true, 20, [], [], [], defaultTargetColumnId: target.Id);
         Assert.True(processor.JevObservationOnly);
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var ticket = await tickets.CreateTicketAsync(project.Slug, "Fix a bug", status: source.Name,
             pipelineId: source.PipelineId, columnId: source.Id);
         var executions = new ColumnExecutionService(projects, tickets);
@@ -216,7 +216,7 @@ public sealed class JevQualificationTests
         var projects = new ProjectService(temp.Path);
         var project = await projects.CreateProjectAsync("Missing key");
         var board = await new ColumnService(projects).ListColumnsAsync(project.Slug);
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var ticket = await tickets.CreateTicketAsync(project.Slug, "Qualify", status: board[0].Name,
             pipelineId: board[0].PipelineId, columnId: board[0].Id);
         var processor = new ColumnProcessor { Name = "Qualifier", ColumnId = board[0].Id,

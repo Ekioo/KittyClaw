@@ -15,7 +15,7 @@ public sealed class TicketAcceptanceCriteriaTests
         using var temp = new TempDir();
         var projects = new ProjectService(temp.Path);
         var slug = (await projects.CreateProjectAsync("transitions")).Slug;
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var ticket = await tickets.CreateTicketAsync(slug, "Feature");
         var criterion = (await tickets.SaveAcceptanceCriterionAsync(slug, ticket.Id, null, new("Works")))!;
         Assert.Equal(AcceptanceStatus.Pending, criterion.Status);
@@ -48,9 +48,9 @@ public sealed class TicketAcceptanceCriteriaTests
         using var temp = new TempDir();
         var projects = new ProjectService(temp.Path);
         var slug = (await projects.CreateProjectAsync("acceptance")).Slug;
-        var members = new MemberService(projects);
-        var tickets = new TicketService(projects, members);
-        var tools = new McpTools(projects, tickets, new ColumnService(projects), members, new BoardUpdateNotifier(), new BoardFocusService());
+
+        var tickets = new TicketService(projects);
+        var tools = new McpTools(projects, tickets, new ColumnService(projects), new BoardUpdateNotifier(), new BoardFocusService());
         var ticket = await tickets.CreateTicketAsync(slug, "Feature");
         var first = await tools.SaveAcceptanceCriterion(slug, ticket.Id, new("Renders", Evidence: new("{\"count\":1}", "application/json")));
         var second = await tools.SaveAcceptanceCriterion(slug, ticket.Id, new("Saves"));

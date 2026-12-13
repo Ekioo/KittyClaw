@@ -118,7 +118,7 @@ public sealed class PipelineServiceTests : IDisposable
         var project = await _projects.CreateProjectAsync("Ticket workflow identity");
         var pipeline = await _pipelines.CreateAsync(project.Slug, "Editorial");
         var column = await _columns.CreateColumnAsync(project.Slug, "Draft", pipelineId: pipeline.Id);
-        var tickets = new TicketService(_projects, new MemberService(_projects));
+        var tickets = new TicketService(_projects);
         var ticket = await tickets.CreateTicketAsync(
             project.Slug, "Article", status: column.Name,
             pipelineId: pipeline.Id, columnId: column.Id);
@@ -140,7 +140,7 @@ public sealed class PipelineServiceTests : IDisposable
         var delivery = await _pipelines.CreateAsync(project.Slug, "Delivery");
         var source = await _columns.CreateColumnAsync(project.Slug, "Ready", pipelineId: intake.Id);
         var target = await _columns.CreateColumnAsync(project.Slug, "Ready", pipelineId: delivery.Id);
-        var tickets = new TicketService(_projects, new MemberService(_projects));
+        var tickets = new TicketService(_projects);
         var ticket = await tickets.CreateTicketAsync(project.Slug, "Work", status: source.Name,
             pipelineId: intake.Id, columnId: source.Id);
 
@@ -158,7 +158,7 @@ public sealed class PipelineServiceTests : IDisposable
         var pipeline = await _pipelines.CreateAsync(project.Slug, "Validation");
         var work = await _columns.CreateColumnAsync(project.Slug, "Work", pipelineId: pipeline.Id);
         var success = await _columns.CreateColumnAsync(project.Slug, "Accepted", pipelineId: pipeline.Id, role: ColumnRole.Success);
-        var tickets = new TicketService(_projects, new MemberService(_projects));
+        var tickets = new TicketService(_projects);
         var parent = await tickets.CreateTicketAsync(project.Slug, "Parent", status: work.Name,
             pipelineId: pipeline.Id, columnId: work.Id);
         await tickets.CreateTicketAsync(project.Slug, "Child", status: success.Name, parentId: parent.Id,
@@ -178,7 +178,7 @@ public sealed class PipelineServiceTests : IDisposable
         var original = Assert.Single(await _pipelines.ListAsync(project.Slug));
         var other = await _pipelines.CreateAsync(project.Slug, "Keep");
         var column = await _columns.CreateColumnAsync(project.Slug, "Ready", pipelineId: other.Id);
-        var tickets = new TicketService(_projects, new MemberService(_projects));
+        var tickets = new TicketService(_projects);
         var deleted = await tickets.CreateTicketAsync(project.Slug, "Delete", pipelineId: original.Id);
         await tickets.AddCommentAsync(project.Slug, deleted.Id, "History");
         var kept = await tickets.CreateTicketAsync(project.Slug, "Keep", parentId: deleted.Id,

@@ -138,7 +138,7 @@ builder.Services.AddSingleton(sp => new FirstRunProviderService(dataDir,
 builder.Services.AddSingleton(sp => new DashboardGuidanceService(dataDir));
 builder.Services.AddSingleton(new FirstProjectActivationMetricsService(dataDir));
 builder.Services.AddSingleton(sp => new TicketService(sp.GetRequiredService<ProjectService>(),
-    sp.GetRequiredService<MemberService>(), sp.GetRequiredService<ColumnProcessorService>(),
+    sp.GetRequiredService<ColumnProcessorService>(),
     sp.GetRequiredService<ILogger<TicketService>>(),
     new Lazy<JevWorkReviewService>(sp.GetRequiredService<JevWorkReviewService>)));
 builder.Services.AddSingleton(sp => new FirstTicketDraftService(dataDir, sp.GetRequiredService<TicketService>()));
@@ -160,7 +160,6 @@ builder.Services.AddSingleton<PipelineImportService>();
 builder.Services.AddSingleton<ColumnScheduledTaskService>();
 builder.Services.AddSingleton<ColumnExecutionService>();
 builder.Services.AddSingleton<ColumnMemoryCapitalizationService>();
-builder.Services.AddSingleton<MemberService>();
 builder.Services.AddSingleton<ChatService>();
 builder.Services.AddSingleton<KittyClaw.Web.Services.ChatConversationLookup>();
 builder.Services.AddSingleton<ApprovalRegistryService>();
@@ -207,12 +206,6 @@ builder.Services.AddSingleton<AgentRunner>();
 builder.Services.AddSingleton<RunWorkingFilesService>();
 builder.Services.AddSingleton<TemporaryStorageService>();
 builder.Services.AddSingleton<RtkIntegrationService>();
-builder.Services.AddSingleton<AgentMemoryHandler>(sp => new AgentMemoryHandler(
-    sp.GetRequiredService<MemberService>(),
-    sp.GetRequiredService<ProjectService>(), sp.GetRequiredService<AgentRunner>(),
-    sp.GetRequiredService<ILogger<AgentMemoryHandler>>(),
-    sp.GetRequiredService<DurableWriteRouter>()));
-builder.Services.AddHostedService<ChatMemoryConsolidationService>();
 builder.Services.AddSingleton<IColumnAgentDispatcher, ColumnAgentDispatcher>();
 builder.Services.AddSingleton<ColumnActionExecutor>();
 builder.Services.AddSingleton<CostTracker>();
@@ -252,8 +245,6 @@ builder.Services.AddSingleton<KittyClaw.Core.Services.DashboardRefreshService>()
 builder.Services.AddHostedService(sp => sp.GetRequiredService<KittyClaw.Core.Services.DashboardRefreshService>());
 // Auto-promote Scheduled tickets to their target column once FireAt fires (feature #99).
 builder.Services.AddHostedService<KittyClaw.Core.Services.ScheduledPromotionService>();
-builder.Services.AddSingleton<ProjectUpdateReviewService>();
-builder.Services.AddHostedService<ProjectUpdateReviewEngine>();
 builder.Services.AddSingleton<KittyClaw.Web.Services.AgentRunsState>();
 builder.Services.AddHttpClient();
 builder.Services.AddHttpClient(nameof(KittyClaw.Web.Services.ConversationModelCatalog));

@@ -13,8 +13,9 @@ confused with an Ollama model.
 - `KittyClaw.Core/Automation/AgentCliBackend.cs` — builds Vibe commands, selects trusted-workspace and automatic-approval options, and passes the selected model through `VIBE_ACTIVE_MODEL`.
 - `KittyClaw.Web/Api/Endpoints.Mistral.cs` — exposes the available Mistral model catalogue to the UI.
 
-The selectors expose current Vibe catalog aliases:
+The selectors expose Vibe's current built-in Large 4 alias alongside existing selections:
 
+- `mistral:mistral-large-4`
 - `mistral:mistral-large-3`
 - `mistral:mistral-medium-latest`
 - `mistral:mistral-medium-3.5`

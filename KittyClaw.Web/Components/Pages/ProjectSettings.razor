@@ -5,11 +5,7 @@
 @inject ProjectService ProjectService
 @inject ConversationModelCatalog ModelCatalog
 @inject RunWorkingFilesService WorkingFiles
-@inject MemberService MemberService
 @inject LabelService LabelService
-@inject ColumnService ColumnService
-@inject PipelineService PipelineService
-@inject ProjectUpdateReviewService UpdateReviews
 @inject NavigationManager Nav
 @inject IHttpClientFactory HttpFactory
 @inject LocalizationService L
@@ -137,44 +133,6 @@ else
             @if (_workspaceStatus is not null)
             {
                 <div class="settings-status @_workspaceStatus.Value.css">@_workspaceStatus.Value.text</div>
-            }
-        </section>
-
-        <section class="settings-section mobile-section-panel @(_mobileSection == "updates" ? "mobile-section-active" : "")" data-testid="update-review-settings">
-            <h2>@L["UpdateReviewSettings"]</h2>
-            <p class="settings-hint">@L["UpdateReviewHint"]</p>
-            <label class="settings-label" for="update-review-column">@L["UpdateReviewColumn"]</label>
-            <div class="settings-row">
-                <select id="update-review-column" class="settings-input" @bind="_updateReviewColumnId" disabled="@_requestingUpdateReview">
-                    <option value="">@L["UpdateReviewAutomatic"]</option>
-                    @if (_project.UpdateReviewColumnId is int savedId && !_updateReviewColumns.Any(c => c.Id == savedId))
-                    {
-                        <option value="@savedId">@L["UpdateReviewUnavailable"] (#@savedId)</option>
-                    }
-                    @foreach (var pipeline in _updateReviewPipelines)
-                    {
-                        <optgroup label="@pipeline.Name">
-                            @foreach (var column in _updateReviewColumns.Where(c => c.PipelineId == pipeline.Id))
-                            {
-                                <option value="@column.Id">@column.Name</option>
-                            }
-                        </optgroup>
-                    }
-                </select>
-                <button class="settings-primary" @onclick="SaveUpdateReviewColumn" disabled="@(_savingUpdateReview || _requestingUpdateReview)">@(_savingUpdateReview ? "…" : L["Save"])</button>
-            </div>
-            <p class="settings-hint">@L["UpdateReviewManualHint"]</p>
-            <button class="settings-primary" type="button" data-testid="request-update-review"
-                    @onclick="RequestUpdateReview" disabled="@(_requestingUpdateReview || _savingUpdateReview || _updateReviewColumnId != _project.UpdateReviewColumnId)">
-                @(_requestingUpdateReview ? L["UpdateReviewRequesting"] : L["UpdateReviewManual"])
-            </button>
-            @if (_manualUpdateReviewStatus is not null)
-            {
-                <div class="settings-status @_manualUpdateReviewStatus.Value.css" role="status">@_manualUpdateReviewStatus.Value.text</div>
-            }
-            @if (_updateReviewStatus is not null)
-            {
-                <div class="settings-status @_updateReviewStatus.Value.css" role="status">@_updateReviewStatus.Value.text</div>
             }
         </section>
 
@@ -322,60 +280,6 @@ else
             }
         </section>
 
-        <section class="settings-section mobile-section-panel @(_mobileSection == "members" ? "mobile-section-active" : "")">
-            <h2>@L["Members"]</h2>
-            <p class="settings-hint">@L["MembersHint"]</p>
-            <table class="settings-list">
-                <thead><tr><th>@L["Name"]</th><th>@L["Slug"]</th><th>@L["Model"]</th><th></th></tr></thead>
-                <tbody>
-                    @foreach (var m in _members)
-                    {
-                        <tr>
-                            <td data-label="@L["Name"]">
-                                @if (_editingMemberId == m.Id)
-                                {
-                                    <input @bind="_editingMemberName" @bind:event="oninput" />
-                                }
-                                else
-                                {
-                                    <span>@m.Name</span>
-                                }
-                            </td>
-                            <td data-label="@L["Slug"]"><code>@m.Slug</code></td>
-                            <td data-label="@L["Model"]">
-                                @if (_editingMemberId == m.Id)
-                                {
-                                    <ModelSelect Groups="Groups" Value="@_editingMemberModel" ValueChanged="@(v => _editingMemberModel = v ?? "")" EmptyLabel="@L["DefaultModelPlaceholder"]" Style="max-width:220px" />
-                                }
-                                else
-                                {
-                                    <code>@(m.DefaultModel ?? "-")</code>
-                                }
-                            </td>
-                            <td class="row-actions" data-label="@L["MobileTicketActions"]">
-                                @if (_editingMemberId == m.Id)
-                                {
-                                    <button class="icon-btn save-btn" @onclick="() => SaveMember(m)">✓</button>
-                                    <button class="icon-btn cancel-icon-btn" @onclick="() => { _editingMemberId = null; }">✕</button>
-                                }
-                                else
-                                {
-                                    <button class="icon-btn" @onclick="() => { _editingMemberId = m.Id; _editingMemberName = m.Name; _editingMemberModel = m.DefaultModel; }">✎</button>
-                                    <button class="icon-btn delete-icon" @onclick="() => _deleteConfirmMember = m">🗑</button>
-                                }
-                            </td>
-                        </tr>
-                    }
-                    <tr class="add-row">
-                        <td data-label="@L["Name"]"><input placeholder="@L["NewMemberSettingsPlaceholder"]" @bind="_newMemberName" @bind:event="oninput" @onkeydown="OnMemberKey" /></td>
-                        <td data-label="@L["Slug"]"></td>
-                        <td data-label="@L["Model"]"></td>
-                        <td data-label="@L["MobileTicketActions"]"><button class="settings-primary" @onclick="CreateMember" disabled="@string.IsNullOrWhiteSpace(_newMemberName)">@L["Add"]</button></td>
-                    </tr>
-                </tbody>
-            </table>
-        </section>
-
         <section class="settings-section mobile-section-panel @(_mobileSection == "labels" ? "mobile-section-active" : "")">
             <h2>@L["LabelsSection"]</h2>
             <p class="settings-hint">@L["LabelsHint"]</p>
@@ -440,18 +344,6 @@ else
         </section>
     </div>
 
-    @if (_deleteConfirmMember is not null)
-    {
-        <div class="confirm-overlay">
-            <div class="confirm-dialog">
-                <p>@L["DeleteMemberConfirm"] «&#160;@_deleteConfirmMember.Name&#160;»&#160;?</p>
-                <div class="confirm-actions">
-                    <button class="cancel-btn" @onclick="() => _deleteConfirmMember = null">@L["Cancel"]</button>
-                    <button class="delete-btn" @onclick="ConfirmDeleteMember">@L["Delete"]</button>
-                </div>
-            </div>
-        </div>
-    }
     @if (_deleteConfirmLabel is not null)
     {
         <div class="confirm-overlay">
@@ -494,13 +386,11 @@ else
     [
         new("worktrees", L["WorktreeSettings"]),
         new("workspace", L["WorkspacePath"]),
-        new("updates", L["UpdateReviewSettings"]),
         new("models", L["FallbackModel"]),
         new("local", L["LocalModel"]),
         new("rtk", L["RtkTitle"]),
         new("permissions", L["AgentPermissionsTitle"]),
         new("secrets", L["SecretsTitle"]),
-        new("members", L["Members"]),
         new("labels", L["LabelsSection"]),
         new("danger", L["DangerZone"]),
     ];
@@ -512,13 +402,6 @@ else
     public string? ReturnView { get; set; }
 
     private Project? _project;
-    private int? _updateReviewColumnId;
-    private List<BoardColumn> _updateReviewColumns = [];
-    private List<Pipeline> _updateReviewPipelines = [];
-    private bool _savingUpdateReview;
-    private bool _requestingUpdateReview;
-    private (string text, string css)? _manualUpdateReviewStatus;
-    private (string text, string css)? _updateReviewStatus;
     private string _workspacePath = "";
     private string _workingFilesPath = "";
     private bool _workingFilesPickerOpen;
@@ -560,14 +443,6 @@ else
     private (string text, string css)? _secretStatus;
     private IReadOnlyList<ModelGroup> Groups => ModelGroups.Build(_grokModels, _codexModels, _mistralModels, _deepSeekModels, _copilotModels, _discoveredModels);
 
-    private List<Member> _members = new();
-    private int? _editingMemberId;
-    private string _editingMemberName = "";
-    private string? _editingMemberModel;
-    private string _newMemberName = "";
-    private Member? _deleteConfirmMember;
-
-
     private List<Label> _labels = new();
     private int? _editingLabelId;
     private string _editingLabelName = "";
@@ -584,11 +459,6 @@ else
         L.OnLanguageChanged += OnLanguageChanged;
         _project = await ProjectService.GetProjectAsync(Slug);
         if (_project is null) return;
-        _updateReviewColumnId = _project.UpdateReviewColumnId;
-        _updateReviewPipelines = await PipelineService.ListAsync(Slug);
-        foreach (var pipeline in _updateReviewPipelines)
-            _updateReviewColumns.AddRange((await ColumnService.ListColumnsAsync(Slug, pipeline.Id))
-                .Where(ProjectUpdateReviewService.IsEligibleTarget));
         await ActivationMetrics.RecordSettingsOpenedAsync(Slug);
         _workspacePath = _project.WorkspacePath ?? "";
         _workingFilesPath = _project.WorkingFilesPath ?? "";
@@ -635,7 +505,6 @@ else
 
     private async Task ReloadAllAsync()
     {
-        _members = await MemberService.ListMembersAsync(Slug);
         _labels = await LabelService.ListLabelsAsync(Slug);
     }
 
@@ -746,7 +615,7 @@ else
         {
             _project = await ProjectService.UpdateProjectAsync(Slug, null,
                 worktreesEnabled: _worktreesEnabled,
-                integrationBranch: string.IsNullOrWhiteSpace(_integrationBranch) ? null : _integrationBranch.Trim(),
+                integrationBranch: string.IsNullOrWhiteSpace(_integrationBranch) ? "" : _integrationBranch.Trim(),
                 repositoryPath: _repositoryPath.Trim());
             _worktreeStatus = (L["Saved"], "settings-status-ok");
         }
@@ -756,37 +625,6 @@ else
             _worktreeStatus = ($"{L["Error"]}: {ex.Message}", "settings-status-err");
         }
         finally { _savingWorktrees = false; }
-    }
-
-    private async Task RequestUpdateReview()
-    {
-        if (_requestingUpdateReview || _savingUpdateReview || _updateReviewColumnId != _project?.UpdateReviewColumnId) return;
-        _requestingUpdateReview = true;
-        _manualUpdateReviewStatus = null;
-        try
-        {
-            var ticket = await UpdateReviews.RequestManualAsync(Slug);
-            Nav.NavigateTo(KittyClaw.Web.Services.BoardFocusService.TicketUrl(Slug, ticket));
-        }
-        catch (Exception ex) { _manualUpdateReviewStatus = ($"{L["Error"]}: {ex.Message}", "settings-status-err"); }
-        finally { _requestingUpdateReview = false; }
-    }
-
-    private async Task SaveUpdateReviewColumn()
-    {
-        _savingUpdateReview = true;
-        _updateReviewStatus = null;
-        try
-        {
-            var updated = await ProjectService.UpdateProjectAsync(Slug, null,
-                updateReviewColumnId: _updateReviewColumnId, updateReviewColumn: true);
-            if (updated is null) throw new InvalidOperationException(L["ProjectNotFound"]);
-            _project = updated;
-            _updateReviewColumnId = updated.UpdateReviewColumnId;
-            _updateReviewStatus = (L["Saved"], "settings-status-ok");
-        }
-        catch (Exception ex) { _updateReviewStatus = ($"{L["Error"]}: {ex.Message}", "settings-status-err"); }
-        finally { _savingUpdateReview = false; }
     }
 
     private async Task SaveFallbackModel()
@@ -962,40 +800,6 @@ else
             ? (L["SecretDeleted"], "settings-status-ok")
             : ($"{L["Error"]}: {response.StatusCode}", "settings-status-err");
         if (response.IsSuccessStatusCode) await ReloadSecrets();
-    }
-
-    private async Task OnMemberKey(KeyboardEventArgs e) { if (e.Key == "Enter") await CreateMember(); }
-
-    private async Task CreateMember()
-    {
-        if (string.IsNullOrWhiteSpace(_newMemberName)) return;
-        var resp = await NewHttp().PostAsJsonAsync($"/api/projects/{Slug}/members", new { name = _newMemberName.Trim() });
-        if (resp.IsSuccessStatusCode)
-        {
-            _newMemberName = "";
-            _members = await MemberService.ListMembersAsync(Slug);
-        }
-    }
-
-    private async Task SaveMember(Member m)
-    {
-        if (string.IsNullOrWhiteSpace(_editingMemberName)) { _editingMemberId = null; return; }
-        var body = new { name = _editingMemberName.Trim(), defaultModel = _editingMemberModel };
-        var resp = await NewHttp().PatchAsJsonAsync($"/api/projects/{Slug}/members/{m.Id}", body);
-        if (resp.IsSuccessStatusCode)
-        {
-            _editingMemberId = null;
-            _members = await MemberService.ListMembersAsync(Slug);
-        }
-    }
-
-    private async Task ConfirmDeleteMember()
-    {
-        if (_deleteConfirmMember is null) return;
-        var m = _deleteConfirmMember;
-        _deleteConfirmMember = null;
-        var resp = await NewHttp().DeleteAsync($"/api/projects/{Slug}/members/{m.Id}");
-        if (resp.IsSuccessStatusCode) _members = await MemberService.ListMembersAsync(Slug);
     }
 
     private void StartEditLabel(Label l)

@@ -159,7 +159,7 @@ public sealed class ColumnAgentDispatcher(
         ## Non-negotiable runtime contract
 
         KittyClaw, not the agent, owns the current ticket's workflow transition.
-        - Never PATCH or otherwise change the current ticket's pipeline, column, status, or assignedTo value.
+        - Never PATCH or otherwise change the current ticket's pipeline, column, or status.
         - Do not apply legacy hand-off instructions that move the current ticket to names such as Todo, InProgress, Review, or Done.
         - Express the business result only through the final JSON outcome; KittyClaw applies the configured route atomically.
         - Creating or updating child tickets is allowed when required by the mission, but do not use a child transition as a substitute for the current ticket's outcome.

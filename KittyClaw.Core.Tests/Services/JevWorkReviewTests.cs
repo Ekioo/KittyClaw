@@ -53,7 +53,7 @@ public sealed class JevWorkReviewTests
     {
         using var f = await Fixture.CreateAsync();
         await f.ObserveAsync();
-        var tickets = new TicketService(f.Projects, new MemberService(f.Projects), f.Processors,
+        var tickets = new TicketService(f.Projects, f.Processors,
             jevReviews: new Lazy<JevWorkReviewService>(() => f.Reviews));
         await tickets.UpdateTicketAsync(f.Slug, f.Ticket.Id, columnId: f.Corrections.Id);
         Assert.Equal(f.Corrections.Id, (await tickets.GetTicketAsync(f.Slug, f.Ticket.Id))!.ColumnId);
@@ -277,7 +277,7 @@ public sealed class JevWorkReviewTests
             var skills = new ProjectSkillService(f.Projects);
             var required = await skills.CreateAsync(f.Slug, "Required checks", "Run mandatory checks.");
             var optional = await skills.CreateAsync(f.Slug, "Testing", "Verify behavior.");
-            f.Processors = new(f.Projects, skills); f.Tickets = new(f.Projects, new MemberService(f.Projects), f.Processors);
+            f.Processors = new(f.Projects, skills); f.Tickets = new(f.Projects, f.Processors);
             f.Processor = await f.Processors.SaveAsync(f.Slug, f.Source.Id, "Reviewer", "Validate work", null, true, 20, [optional.Slug], [], [required.Slug],
                 defaultTargetColumnId: f.Target.Id, routes: [new("changes_requested", f.Corrections.Id)],
                 jevAcceptanceValidation: !profile, jevExecutionSelection: profile,

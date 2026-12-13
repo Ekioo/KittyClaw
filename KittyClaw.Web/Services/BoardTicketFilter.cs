@@ -17,13 +17,6 @@ public static class BoardTicketFilter
                 tickets = tickets.Where(t => t.Id == id);
                 continue;
             }
-            if (token.StartsWith('@'))
-            {
-                var slug = token[1..];
-                tickets = tickets.Where(t => t.AssignedTo != null &&
-                    t.AssignedTo.Contains(slug, StringComparison.OrdinalIgnoreCase));
-                continue;
-            }
             if (token.StartsWith('>') && DateTime.TryParse(token[1..], out var after))
             {
                 tickets = tickets.Where(t => t.UpdatedAt >= after);

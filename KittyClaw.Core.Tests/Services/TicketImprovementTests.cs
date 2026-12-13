@@ -44,7 +44,7 @@ public class TicketImprovementTests
         using var tmp = new TempDir();
         var projects = new ProjectService(tmp.Path);
         var project = await projects.CreateProjectAsync("split");
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var original = await tickets.CreateTicketAsync(project.Slug, "Broad scope", "Keep this description");
         List<TicketImprovementDraft> drafts = [new("First", "First scope", ["First result"]), new("Second", "Second scope", ["Second result"])];
         var created = new List<int>();
@@ -74,7 +74,7 @@ public class TicketImprovementTests
         using var tmp = new TempDir();
         var projects = new ProjectService(tmp.Path);
         var project = await projects.CreateProjectAsync("invalid-split");
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var original = await tickets.CreateTicketAsync(project.Slug, "Broad scope", "Original");
         await Assert.ThrowsAsync<InvalidOperationException>(() => tickets.SplitTicketAsync(project.Slug, original,
             [new("First", "Scope", ["Result"]), new("Invalid", "Scope", [" "])]));
@@ -89,7 +89,7 @@ public class TicketImprovementTests
         using var tmp = new TempDir();
         var projects = new ProjectService(tmp.Path);
         var project = await projects.CreateProjectAsync("rollback-split");
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var original = await tickets.CreateTicketAsync(project.Slug, "Broad scope", "Original");
         await using (var db = projects.GetProjectDb(project.Slug))
             await db.Database.ExecuteSqlRawAsync("""
@@ -121,7 +121,7 @@ public class TicketImprovementTests
         using var tmp = new TempDir();
         var projects = new ProjectService(tmp.Path);
         var project = await projects.CreateProjectAsync("improvement");
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var ticket = await tickets.CreateTicketAsync(project.Slug, "Search", "Original");
         var criterion = await tickets.SaveAcceptanceCriterionAsync(project.Slug, ticket.Id, null,
             new("Existing criterion", AcceptanceStatus.PASS, new("Verified")));
@@ -144,7 +144,7 @@ public class TicketImprovementTests
         using var tmp = new TempDir();
         var projects = new ProjectService(tmp.Path);
         var project = await projects.CreateProjectAsync("atomic-improvement");
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var ticket = await tickets.CreateTicketAsync(project.Slug, "Original", "Original scope");
         await tickets.SaveAcceptanceCriterionAsync(project.Slug, ticket.Id, null,
             new("Existing", AcceptanceStatus.PASS, new("Proof")));
@@ -171,7 +171,7 @@ public class TicketImprovementTests
         using var tmp = new TempDir();
         var projects = new ProjectService(tmp.Path);
         var project = await projects.CreateProjectAsync("invalid-improvement");
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var ticket = await tickets.CreateTicketAsync(project.Slug, "Title", "Original");
         await Assert.ThrowsAsync<InvalidOperationException>(() => tickets.ApplyImprovementAsync(project.Slug,
             ticket.Id, ticket.Description, ticket.AcceptanceCriteriaJson, "Changed", [" "]));

@@ -13,56 +13,17 @@
 @inject ILogger<ChatDrawer> Logger
 @implements IAsyncDisposable
 
-<ConversationDrawer Title="@(_view == View.Selection ? L["NewInstruction"] : _activeTarget!.Name)"
+<ConversationDrawer Title="@L["NewInstruction"]"
                     Context="@TicketTitle" TicketId="TicketId" Run="@(_activeRun ?? _lastRun)" Model="@_selectedModel"
                     IsBusy="@_loading" OnClose="Close">
-    <HeaderLeading>
-        @if (_view == View.Conversation && TicketId is null)
-        {
-            <button class="chat-back-btn" @onclick="BackToSelection" disabled="@(_historyLoading || _olderHistoryLoading)" title="@L["Back"]" aria-label="@L["Back"]">‹</button>
-        }
-    </HeaderLeading>
     <HeaderActions>
-        @if (_view == View.Conversation)
+        <button class="chat-newsession-btn" @onclick="StartNewSession" disabled="@(_historyLoading || _olderHistoryLoading)" title="@L["NewSession"]" aria-label="@L["NewSession"]">＋</button>
+        @if (_loading && !string.IsNullOrEmpty(_activeStreamId))
         {
-            <button class="chat-newsession-btn" @onclick="StartNewSession" disabled="@(_historyLoading || _olderHistoryLoading)" title="@L["NewSession"]" aria-label="@L["NewSession"]">＋</button>
-            @if (_loading && !string.IsNullOrEmpty(_activeStreamId))
-            {
-                <button class="agent-stop-btn" @onclick="StopActiveRun">⏹ @L["Stop"]</button>
-            }
+            <button class="agent-stop-btn" @onclick="StopActiveRun">⏹ @L["Stop"]</button>
         }
     </HeaderActions>
     <ChildContent>
-    @if (_view == View.Selection)
-    {
-        <div class="chat-target-list">
-            <h3>@L["ChatPickTarget"]</h3>
-            @if (!_ready)
-            {
-                <div class="chat-history-loading" role="status">
-                    <span class="chat-loading-spinner" aria-hidden="true"></span>
-                    <span>@L["ChatLoadingTargets"]</span>
-                </div>
-            }
-            else
-            {
-                @foreach (var t in _targets)
-                {
-                    <button class="chat-target-item @(t.Kind == "claude" ? "claude-direct" : "")"
-                            @onclick="() => SelectTarget(t)">
-                        <span class="chat-target-name">@t.Name</span>
-                        <span class="chat-target-kind">@(t.Kind == "claude" ? L["ChatTalkToClaude"] : L["ChatMember"])</span>
-                    </button>
-                }
-                @if (_targets.Count == 0)
-                {
-                    <div class="chat-empty">@L["ChatPickTarget"]</div>
-                }
-            }
-        </div>
-    }
-    else
-    {
         <ConversationView @ref="_messagesView">
             @if (_historyLoading)
             {
@@ -193,9 +154,7 @@
             @if (_messages.Count == 0 && !_loading && !_historyLoading)
             {
                 <div class="chat-empty">
-                    @(_activeTarget!.Kind == "member"
-                        ? L.Get("ChatEmptyMember", _activeTarget.Name)
-                        : L["ChatEmpty"])
+                    @L["ChatEmpty"]
                 </div>
             }
         </ConversationView>
@@ -209,11 +168,8 @@
         }
 
 
-    }
     </ChildContent>
     <Composer>
-        @if (_view == View.Conversation)
-        {
             <ConversationComposer IsBusy="@_loading" CanSteer="@(!string.IsNullOrEmpty(_activeStreamId))"
                                   CanSend="@(!string.IsNullOrWhiteSpace(_inputText) || _pendingImages.Count > 0)"
                                   Disabled="@(_historyLoading || _pasteLoading || !string.IsNullOrEmpty(_pasteError))"
@@ -259,7 +215,6 @@
             <ConversationEffortSelect Model="@_selectedModel" @bind-Value="_selectedEffort" Disabled="@(_historyLoading || _loading)" />
                 </ModelPicker>
             </ConversationComposer>
-        }
     </Composer>
 </ConversationDrawer>
 
@@ -267,26 +222,18 @@
     [Parameter] public string ProjectSlug { get; set; } = "";
     [Parameter] public EventCallback OnClose { get; set; }
 
-    /// <summary>Optional. When set, skip the target picker and start a chat with this agent slug.</summary>
-    [Parameter] public string? InitialAgent { get; set; }
-    /// <summary>Optional. Display name for the InitialAgent (falls back to slug).</summary>
-    [Parameter] public string? InitialAgentName { get; set; }
     /// <summary>Optional draft placed in the composer without sending it automatically.</summary>
     [Parameter] public string? InitialMessage { get; set; }
     /// <summary>Explicit opt-in for confirmed flows that must start immediately (for example an approved migration).</summary>
     [Parameter] public bool AutoSendInitialMessage { get; set; }
-    /// <summary>Optional. When set together with InitialAgent, scopes the chat to a specific ticket.</summary>
+    /// <summary>Optional ticket scope for the direct chat.</summary>
     [Parameter] public int? TicketId { get; set; }
     /// <summary>Optional. Title of the scoped ticket, shown in the drawer header.</summary>
     [Parameter] public string? TicketTitle { get; set; }
 
-    private enum View { Selection, Conversation }
-    private View _view = View.Selection;
 
-    private readonly List<ChatTargetDto> _targets = [];
     private ChatTargetDto? _activeTarget;
     private bool _focusComposer;
-    private bool _ready = false;
     private bool _historyLoading;
     private const int HistoryPageSize = 30;
     private int? _olderMessagesBeforeId;
@@ -409,42 +356,12 @@
         // Render the drawer before reading its initial state.
         await Task.Yield();
         var modelCatalogTask = LoadModelCatalogAsync();
-        // Ticket-scoped or pre-targeted chat: skip the picker entirely.
-        if (!string.IsNullOrWhiteSpace(InitialAgent))
-        {
-            var slug = TicketId is int id ? $"{InitialAgent}#ticket-{id}" : InitialAgent!;
-            var name = string.IsNullOrWhiteSpace(InitialAgentName) ? InitialAgent! : InitialAgentName!;
-            var target = new ChatTargetDto(slug, name, "member");
-            await EnterConversationAsync(target);
-            _ready = true;
-            if (AutoSendInitialMessage && !_disposed && _inputText == InitialMessage &&
-                !string.IsNullOrWhiteSpace(_inputText))
-                await Send();
-            await modelCatalogTask;
-            return;
-        }
-
-        try
-        {
-            var resp = await Task.Run(() => Conversations.GetTargetsAsync(ProjectSlug));
-            if (_disposed) return;
-            if (resp is not null)
-            {
-                _targets.AddRange(resp.Targets);
-
-                if (!string.IsNullOrEmpty(resp.LastTarget))
-                {
-                    var last = _targets.FirstOrDefault(t => t.Slug == resp.LastTarget);
-                    if (last is not null)
-                    {
-                        await EnterConversationAsync(last);
-                    }
-                }
-            }
-        }
-        catch (Exception ex) { Logger.LogDebug(ex, "Chat targets could not be loaded for project {ProjectSlug}; keeping target selection visible", ProjectSlug); }
-        finally { _ready = true; }
-        if (!_disposed) StateHasChanged();
+        var target = new ChatTargetDto(
+            TicketId is int id ? $"owner-chat#ticket-{id}" : "owner-chat", "KittyClaw", "claude");
+        await EnterConversationAsync(target);
+        if (AutoSendInitialMessage && !_disposed && _inputText == InitialMessage &&
+            !string.IsNullOrWhiteSpace(_inputText))
+            await Send();
         await modelCatalogTask;
     }
 
@@ -501,7 +418,6 @@
         _olderHistoryFailed = false;
         _selectedEffort = ModelEffort.Initial(_selectedModel);
         _messages.Clear();
-        _view = View.Conversation;
         _historyLoading = true;
         StateHasChanged();
         try
@@ -629,30 +545,6 @@
         catch (Exception ex) { Logger.LogDebug(ex, "Active chat run could not be reattached for project {ProjectSlug} target {TargetSlug}", ProjectSlug, target.Slug); }
     }
 
-    private async Task SelectTarget(ChatTargetDto t)
-    {
-        // When the drawer is ticket-scoped but no agent was preselected, re-key the
-        // chosen target into the per-ticket composite slug so this conversation
-        // gets its own thread.
-        if (TicketId is int id && !t.Slug.Contains('#'))
-        {
-            t = t with { Slug = $"{t.Slug}#ticket-{id}" };
-        }
-        await EnterConversationAsync(t);
-    }
-
-    private async Task BackToSelection()
-    {
-        await StopStream();
-        _view = View.Selection;
-        _activeTarget = null;
-        _lastRun = null;
-        _messages.Clear();
-        _streamingText = null;
-        _loading = false;
-        StateHasChanged();
-    }
-
     private async Task StartNewSession()
     {
         if (_activeTarget is null) return;
@@ -675,30 +567,21 @@
         _selectedEffort = ModelEffort.Initial(_selectedModel);
         _lastRun = null;
         await RestoreRememberedModelAsync();
-        // Ticket-scoped chats stay on the same target after a reset; only the picker mode falls back to selection.
-        if (string.IsNullOrWhiteSpace(InitialAgent))
-        {
-            _view = View.Selection;
-            _activeTarget = null;
-        }
         StateHasChanged();
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (_view == View.Conversation)
+        _dotnetRef ??= DotNetObjectReference.Create(this);
+        try { await JS.InvokeVoidAsync("chatDrawerInstallEnterGuard", _inputRef, _dotnetRef); }
+        catch (Exception ex) { Logger.LogDebug(ex, "Chat enter guard installation failed for project {ProjectSlug}", ProjectSlug); }
+        try { await JS.InvokeVoidAsync("chatDrawerInstallPasteHandler", _inputRef, _dotnetRef); }
+        catch (Exception ex) { Logger.LogDebug(ex, "Chat paste handler installation failed for project {ProjectSlug}", ProjectSlug); }
+        if (_focusComposer)
         {
-            _dotnetRef ??= DotNetObjectReference.Create(this);
-            try { await JS.InvokeVoidAsync("chatDrawerInstallEnterGuard", _inputRef, _dotnetRef); }
-            catch (Exception ex) { Logger.LogDebug(ex, "Chat enter guard installation failed for project {ProjectSlug}", ProjectSlug); }
-            try { await JS.InvokeVoidAsync("chatDrawerInstallPasteHandler", _inputRef, _dotnetRef); }
-            catch (Exception ex) { Logger.LogDebug(ex, "Chat paste handler installation failed for project {ProjectSlug}", ProjectSlug); }
-            if (_focusComposer)
-            {
-                _focusComposer = false;
-                try { await _inputRef.FocusAsync(); }
-                catch (Exception ex) { Logger.LogDebug(ex, "Chat input focus failed for project {ProjectSlug}", ProjectSlug); }
-            }
+            _focusComposer = false;
+            try { await _inputRef.FocusAsync(); }
+            catch (Exception ex) { Logger.LogDebug(ex, "Chat input focus failed for project {ProjectSlug}", ProjectSlug); }
         }
         try
         {

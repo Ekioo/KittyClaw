@@ -42,7 +42,7 @@ native argument. Pass such data through the environment instead. A single dash a
 values with leading whitespace remain literal arguments.
 
 Inline `Script` is trusted executable source. It no longer substitutes `{ticketTitle}`,
-`{ticketStatus}`, `{assignee}`, `{outcome}` or `{summary}`; referencing one of these
+`{ticketStatus}`, `{outcome}` or `{summary}`; referencing one of these
 placeholders fails the action before launch with migration guidance. Encoding a script
 with `-EncodedCommand` does not prevent code injection during text substitution.
 `{ticketId}` and the registered project `{slug}` remain available.
@@ -55,7 +55,6 @@ environment entries:
 | --- | --- |
 | Ticket title | `KITTYCLAW_TICKET_TITLE` |
 | Ticket column/status name | `KITTYCLAW_TICKET_STATUS` |
-| Ticket assignee, or empty | `KITTYCLAW_TICKET_ASSIGNEE` |
 | Agent outcome, or empty | `KITTYCLAW_ACTION_OUTCOME` |
 | Agent summary, or empty | `KITTYCLAW_ACTION_SUMMARY` |
 
@@ -414,6 +413,13 @@ Dependencies must be installed on the machine running KittyClaw; no packages are
 Ticket/model text is supplied through arguments and KITTYCLAW environment variables, never interpolated into Python source.
 Timeout/cancellation stops the process tree. Nonzero exit codes fail the action; bounded stdout/stderr are logged with vault values redacted.
 In the editor, enter one argument per line and one `NAME=value` environment entry per line.
+
+An `env` value can combine ticket/model placeholders with a configured
+`{{secret.NAME}}` binding. Only bindings present in the owner-configured template
+read the vault. Binding syntax inside substituted ticket/model text stays literal.
+Secret values also stay literal, including braces or other placeholder text.
+A missing configured secret fails the action before the program starts.
+
 Pipeline kits embed a selected Python file as source; auxiliary modules and data remain project prerequisites.
 Direct program actions declare their executable and arguments; they do not package arbitrary binaries or dependencies.
 Import requires separate `executePython` / `executeProgram` approval and disables actions when their executable or working directory is missing.

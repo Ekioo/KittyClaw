@@ -151,7 +151,6 @@ public sealed class ColumnActionExecutor(
             string.IsNullOrWhiteSpace(spec.CreatedBy) ? processor.Name : spec.CreatedBy,
             spec.Status,
             priority: priority,
-            assignedTo: string.IsNullOrWhiteSpace(spec.AssignedTo) ? null : spec.AssignedTo,
             parentId: spec.ParentId,
             pipelineId: currentTicket.PipelineId);
         if (spec.Labels.Count > 0)
@@ -238,7 +237,6 @@ public sealed class ColumnActionExecutor(
         {
             ("{ticketTitle}", "KITTYCLAW_TICKET_TITLE", ticket.Title),
             ("{ticketStatus}", "KITTYCLAW_TICKET_STATUS", ticket.Status),
-            ("{assignee}", "KITTYCLAW_TICKET_ASSIGNEE", ticket.AssignedTo ?? ""),
             ("{outcome}", "KITTYCLAW_ACTION_OUTCOME", agentResult?.Outcome ?? ""),
             ("{summary}", "KITTYCLAW_ACTION_SUMMARY", agentResult?.Summary ?? ""),
         };
@@ -317,17 +315,13 @@ public sealed class ColumnActionExecutor(
         var secrets = projectSecrets is null ? new Dictionary<string, string>()
             : new Dictionary<string, string>(await projectSecrets.ReadForInjectionAsync(projectSlug, cancellationToken));
         foreach (var (name, value) in spec.Env)
-            start.Environment[name] = System.Text.RegularExpressions.Regex.Replace(Resolve(value),
-                @"\{\{\s*secret\.(?<name>[A-Za-z0-9_][A-Za-z0-9_.-]*)\s*\}\}",
-                match => secrets.TryGetValue(match.Groups["name"].Value, out var secret) ? secret
-                    : throw new InvalidOperationException("An environment secret binding is unavailable."));
+            start.Environment[name] = RenderProgramEnvironment(value, Resolve, secrets);
         foreach (var (name, value) in secrets) start.Environment[name] = value;
         start.Environment["KITTYCLAW_ACTION_EXECUTION_ID"] = $"{execution.Id}:{action.Id}";
         start.Environment["KITTYCLAW_PROJECT_SLUG"] = projectSlug;
         start.Environment["KITTYCLAW_TICKET_ID"] = ticket.Id.ToString();
         start.Environment["KITTYCLAW_TICKET_TITLE"] = ticket.Title;
         start.Environment["KITTYCLAW_TICKET_STATUS"] = ticket.Status;
-        start.Environment["KITTYCLAW_TICKET_ASSIGNEE"] = ticket.AssignedTo ?? "";
         start.Environment["KITTYCLAW_ACTION_OUTCOME"] = agentResult?.Outcome ?? "";
         start.Environment["KITTYCLAW_ACTION_SUMMARY"] = agentResult?.Summary ?? "";
         var result = await ProcessRunner.RunAsync(start, TimeSpan.FromSeconds(spec.TimeoutSeconds),
@@ -347,6 +341,27 @@ public sealed class ColumnActionExecutor(
     }
 
 
+    private static string RenderProgramEnvironment(string template, Func<string, string> render,
+        IReadOnlyDictionary<string, string> secrets)
+    {
+        template ??= "";
+        var result = new StringBuilder();
+        var copied = 0;
+        // Only the configured template can request a secret. Ticket/model substitutions
+        // and secret values remain data and must never be parsed as binding syntax.
+        foreach (System.Text.RegularExpressions.Match match in System.Text.RegularExpressions.Regex.Matches(
+                     template, @"\{\{\s*secret\.(?<name>[A-Za-z0-9_][A-Za-z0-9_.-]*)\s*\}\}"))
+        {
+            result.Append(render(template[copied..match.Index]));
+            if (!secrets.TryGetValue(match.Groups["name"].Value, out var secret))
+                throw new InvalidOperationException("An environment secret binding is unavailable.");
+            result.Append(secret);
+            copied = match.Index + match.Length;
+        }
+        result.Append(render(template[copied..]));
+        return result.ToString();
+    }
+
     private static string Render(
         string value,
         string projectSlug,
@@ -355,7 +370,6 @@ public sealed class ColumnActionExecutor(
         .Replace("{ticketId}", ticket.Id == 0 ? "" : ticket.Id.ToString())
         .Replace("{ticketTitle}", ticket.Title)
         .Replace("{ticketStatus}", ticket.Status)
-        .Replace("{assignee}", ticket.AssignedTo ?? "")
         .Replace("{slug}", projectSlug)
         .Replace("{outcome}", result?.Outcome ?? "")
         .Replace("{summary}", result?.Summary ?? "");

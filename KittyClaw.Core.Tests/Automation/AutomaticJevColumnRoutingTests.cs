@@ -34,7 +34,7 @@ public sealed class AutomaticJevColumnRoutingTests
         var original = board[1];
         var chosen = await columns.CreateColumnAsync(project.Slug, "JEV destination", pipelineId: source.PipelineId,
             role: scenario == "success-without-evidence" ? ColumnRole.Success : ColumnRole.Normal);
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var processors = new ColumnProcessorService(projects, new ProjectSkillService(projects));
         var processor = await processors.SaveAsync(project.Slug, source.Id, "Worker", "Process and route the ticket", null,
             true, 20, [], [], [], defaultTargetColumnId: original.Id, routes: [new("alternative", chosen.Id)],

@@ -4,7 +4,7 @@ namespace KittyClaw.Core.Automation;
 
 /// <summary>
 /// Detection and model discovery for xAI's Grok Build CLI (the `grok` binary).
-/// When the CLI is installed on the host, members can use Grok models: dispatch
+/// When the CLI is installed on the host, chats and processors can use Grok models: dispatch
 /// runs the `grok` subprocess instead of `claude` (see <see cref="ModelRouting"/>).
 /// </summary>
 public static class GrokCli

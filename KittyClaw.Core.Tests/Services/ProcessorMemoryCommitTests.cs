@@ -52,7 +52,7 @@ public sealed class ProcessorMemoryCommitTests
         var projects = new ProjectService(Path.Combine(temp.Path, "data"));
         var project = await projects.CreateProjectAsync("Ticket memory commits");
         await projects.UpdateProjectAsync(project.Slug, repo, worktreesEnabled: true, integrationBranch: "integration");
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var ticket = await tickets.CreateTicketAsync(project.Slug, "Memory checkpoint");
         var worktrees = new TicketWorktreeService(projects, tickets);
         var router = new DurableWriteRouter(projects, worktrees);

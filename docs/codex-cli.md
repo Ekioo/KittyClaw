@@ -8,7 +8,7 @@ the host. Codex models use a `codex:` qualifier in stored configuration, for exa
 Ollama models and is removed before the model name is passed to Codex.
 
 The built-in selector deliberately follows the compact set supported by current Codex
-installations, with GPT-6.2 Astra and Sol first, followed by GPT-6, GPT-6.1, and GPT-5.6
+installations, with GPT-6.3 Astra and GPT-6.2 Astra and Sol first, followed by GPT-6, GPT-6.1, and GPT-5.6
 families. Codex does not expose a stable non-interactive model-list command, so this catalog
 is versioned in KittyClaw; a custom `codex:*` identifier can still be persisted through the API.
 
@@ -17,7 +17,8 @@ is versioned in KittyClaw; a custom `codex:*` identifier can still be persisted 
 - `CodexCli` detects the executable from `KITTYCLAW_CODEX_BIN`, the application
   directory, its `tools` directory, or `PATH`, and exposes the selectable models.
   Windows also checks `%LOCALAPPDATA%/OpenAI/Codex/bin` and its version directories,
-  so the desktop app's CLI can be found when launched from Explorer without a CLI PATH entry.
+  then the current user's registered `OpenAI.Codex` Windows app package. This finds the
+  desktop app's CLI even when its `WindowsApps` installation is absent from KittyClaw's `PATH`.
   Only existing executables that pass `--version` are accepted; incomplete updates are skipped.
 - `ModelRouting` resolves a `codex:*` selection to a single `AgentDispatchTarget`.
 - `AgentCliBackend` owns Codex command construction and session semantics.

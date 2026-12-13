@@ -318,7 +318,7 @@ public sealed class ProjectSkillAndProcessorTests : IDisposable
         await _projects.UpdateProjectAsync(project.Slug, repository);
         await _projects.UpdateProjectAsync(project.Slug, null,
             worktreesEnabled: true, integrationBranch: "integration");
-        var tickets = new TicketService(_projects, new MemberService(_projects));
+        var tickets = new TicketService(_projects);
         var worktrees = new TicketWorktreeService(_projects, tickets);
         var queue = new WorktreeMergeQueueService(_projects, worktrees);
         var router = new DurableWriteRouter(_projects, worktrees, queue);
@@ -378,7 +378,7 @@ public sealed class ProjectSkillAndProcessorTests : IDisposable
         await _projects.UpdateProjectAsync(project.Slug, repository);
         await _projects.UpdateProjectAsync(project.Slug, null,
             worktreesEnabled: true, integrationBranch: "integration");
-        var tickets = new TicketService(_projects, new MemberService(_projects));
+        var tickets = new TicketService(_projects);
         var worktrees = new TicketWorktreeService(_projects, tickets);
         var queue = new WorktreeMergeQueueService(_projects, worktrees);
         var router = new DurableWriteRouter(_projects, worktrees, queue);
@@ -572,7 +572,7 @@ public sealed class ProjectSkillAndProcessorTests : IDisposable
         Git(repository, "commit", "-m", "test: seed legacy processor memory");
         await _projects.UpdateProjectAsync(project.Slug, null,
             worktreesEnabled: true, integrationBranch: "integration");
-        var tickets = new TicketService(_projects, new MemberService(_projects));
+        var tickets = new TicketService(_projects);
         var worktrees = new TicketWorktreeService(_projects, tickets);
         var queue = new WorktreeMergeQueueService(_projects, worktrees);
         var router = new DurableWriteRouter(_projects, worktrees, queue);

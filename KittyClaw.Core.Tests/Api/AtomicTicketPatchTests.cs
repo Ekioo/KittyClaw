@@ -35,28 +35,19 @@ public sealed class AtomicTicketPatchTests : IClassFixture<AtomicTicketPatchTest
         return (slug, ticketId);
     }
 
-    private async Task<string> CreateMemberAsync(string slug, string name)
-    {
-        var resp = await _client.PostAsJsonAsync($"/api/projects/{slug}/members", new CreateMemberRequest(name));
-        resp.EnsureSuccessStatusCode();
-        return (await resp.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("slug").GetString()!;
-    }
-
     // ── The atomic hand-off ──────────────────────────────────────────────────
 
     [Fact]
-    public async Task RootPatch_StatusAndAssignee_ApplyInOneCall()
+    public async Task RootPatch_Status_ApplyInOneCall()
     {
         var (slug, id) = await CreateProjectWithTicketAsync();
-        var member = await CreateMemberAsync(slug, "Programmer");
 
         var resp = await _client.PatchAsJsonAsync($"/api/projects/{slug}/tickets/{id}",
-            new { author = "qa-tester", status = "Todo", assignedTo = member });
+            new { author = "qa-tester", status = "Todo" });
 
         resp.EnsureSuccessStatusCode();
         var ticket = await _client.GetFromJsonAsync<JsonElement>($"/api/projects/{slug}/tickets/{id}");
         Assert.Equal("Todo", ticket.GetProperty("status").GetString());
-        Assert.Equal(member, ticket.GetProperty("assignedTo").GetString());
         // The move is a real move: activity logged like the dedicated endpoint would.
         Assert.Contains(
             ticket.GetProperty("activities").EnumerateArray(),

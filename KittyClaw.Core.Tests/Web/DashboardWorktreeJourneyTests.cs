@@ -19,6 +19,68 @@ namespace KittyClaw.Core.Tests.Web;
 public sealed class DashboardWorktreeJourneyTests
 {
     [DashboardWorktreeBrowserFact]
+    public async Task Settings_ClearIntegrationBranch_OnlyWhenDisabled()
+    {
+        var data = Path.Combine(Path.GetTempPath(), "kittyclaw-settings-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(data);
+        await File.WriteAllTextAsync(Path.Combine(data, "settings.json"), """{"OnboardingSeen":true,"Language":"en"}""");
+        var environment = new Dictionary<string, string?>
+        {
+            ["KITTYCLAW_DATA_DIR"] = data,
+            ["KITTYCLAW_DESKTOP"] = "false",
+            ["ASPNETCORE_URLS"] = "http://127.0.0.1:0"
+        };
+        var previous = environment.ToDictionary(p => p.Key, p => Environment.GetEnvironmentVariable(p.Key));
+        foreach (var pair in environment) Environment.SetEnvironmentVariable(pair.Key, pair.Value);
+        try
+        {
+            await using var factory = new JourneyFactory();
+            factory.UseKestrel(0);
+            using var http = factory.CreateClient();
+            var repository = ProjectWorktreeSettingsTests.CreateRepository(data, "dev");
+            var projects = factory.Services.GetRequiredService<ProjectService>();
+            var project = await projects.CreateProjectAsync("settings-clear");
+            await projects.UpdateProjectAsync(project.Slug, repository,
+                fallbackModel: "grok-4.5", updateFallback: true,
+                worktreesEnabled: true, integrationBranch: "dev", repositoryPath: repository);
+            using var playwright = await Playwright.CreateAsync();
+            await using var browser = await playwright.Chromium.LaunchAsync(new()
+            { Headless = true, Channel = Environment.GetEnvironmentVariable("KITTYCLAW_TEST_BROWSER_CHANNEL") });
+            var page = await browser.NewPageAsync(new() { ViewportSize = new() { Width = 1440, Height = 1000 } });
+            await page.GotoAsync(new Uri(http.BaseAddress!, $"/board/{project.Slug}/settings").ToString());
+            var branch = page.GetByTestId("integration-branch");
+            var enabled = page.GetByTestId("enable-worktrees");
+            var status = page.GetByTestId("worktree-settings-status");
+            await Expect(branch).ToHaveValueAsync("dev");
+            await branch.FillAsync("");
+            await page.GetByTestId("save-worktrees").ClickAsync();
+            await Expect(status).ToHaveClassAsync("settings-status settings-status-err");
+            var loaded = await projects.GetProjectAsync(project.Slug);
+            Assert.Equal("dev", loaded!.IntegrationBranch);
+            Assert.True(loaded.WorktreesEnabled);
+            await enabled.UncheckAsync();
+            await Expect(status).ToHaveClassAsync("settings-status settings-status-ok");
+            await page.ReloadAsync();
+            await Expect(branch).ToHaveValueAsync("");
+            await Expect(enabled).Not.ToBeCheckedAsync();
+            loaded = await projects.GetProjectAsync(project.Slug);
+            Assert.Null(loaded!.IntegrationBranch);
+            Assert.Equal(repository, loaded.WorkspacePath);
+            Assert.Equal(repository, loaded.RepositoryPath);
+            Assert.Equal("grok-4.5", loaded.FallbackModel);
+            await enabled.CheckAsync();
+            await Expect(status).ToHaveClassAsync("settings-status settings-status-err");
+            await Expect(enabled).Not.ToBeCheckedAsync();
+        }
+        finally
+        {
+            foreach (var pair in previous) Environment.SetEnvironmentVariable(pair.Key, pair.Value);
+            try { if (Directory.Exists(data)) Directory.Delete(data, recursive: true); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+    }
+
+    [DashboardWorktreeBrowserFact]
     public async Task OutputWrite_IntegratesSynchronizesAndRendersInTheRealDashboard()
     {
         var data = Path.Combine(Path.GetTempPath(), "kittyclaw-dashboard-output-" + Guid.NewGuid().ToString("N"));

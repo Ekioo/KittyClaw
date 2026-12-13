@@ -17,7 +17,6 @@
 @inject ColumnService ColumnService
 @inject PipelineService PipelineService
 @inject ColumnProcessorService ProcessorService
-@inject MemberService MemberService
 @inject ApprovalRegistryService ApprovalRegistry
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
@@ -468,8 +467,6 @@ else
     <ErrorBoundary>
         <ChildContent>
             <ChatDrawer ProjectSlug="@Slug"
-                              InitialAgent="@_chatInitialAgent"
-                              InitialAgentName="@_chatInitialAgentName"
                               TicketId="_chatTicketId"
                               TicketTitle="@_chatTicketTitle"
                               OnClose="CloseChatDrawer" />
@@ -548,13 +545,9 @@ else
 
     // Chat drawer
     private bool _showChatDrawer = false;
-    private string? _chatInitialAgent;
-    private string? _chatInitialAgentName;
     private int? _chatTicketId;
     private string? _chatTicketTitle;
 
-    // Members
-    private List<Member> _allMembers = [];
 
     // Sub-ticket / sub-kanban
     private int? _subKanbanParentId = null;
@@ -754,8 +747,6 @@ else
     }
     private void OpenChatDrawer()
     {
-        _chatInitialAgent = null;
-        _chatInitialAgentName = null;
         _chatTicketId = null;
         _chatTicketTitle = null;
         _showChatDrawer = true;
@@ -766,8 +757,6 @@ else
     private void CloseChatDrawer()
     {
         _showChatDrawer = false;
-        _chatInitialAgent = null;
-        _chatInitialAgentName = null;
         _chatTicketId = null;
         _chatTicketTitle = null;
         _escChatDrawer?.Dispose();
@@ -790,7 +779,6 @@ else
             _columnsLoaded = true;
             _pipelines = initial.Pipelines;
             _selectedPipelineId = initial.SelectedPipelineId;
-            _allMembers = initial.Members;
             _activeProcessorColumnIds = initial.ActiveProcessorColumnIds;
             _pendingApprovalCount = initial.PendingApprovalCount;
             foreach (var (id, policy) in initial.RoutingPolicies)
@@ -809,7 +797,6 @@ else
             await LoadSelectedPipelineColumnsAsync();
             ResetLoadedColumns();
             await RefreshTicketsAsync();
-            _allMembers = await MemberService.ListMembersAsync(Slug);
             await RefreshPendingApprovalsAsync();
             StartApprovalRefreshTimer();
 
@@ -834,7 +821,7 @@ else
         {
             if (_project is not null)
                 InitialState.PersistAsJson($"board:{Slug}", new InitialBoardData(_project, _tickets, _columns,
-                    _pipelines, _selectedPipelineId, _allMembers, _activeProcessorColumnIds, _pendingApprovalCount,
+                    _pipelines, _selectedPipelineId, _activeProcessorColumnIds, _pendingApprovalCount,
                     _routingPolicies.ToDictionary(p => p.Key,
                         p => new InitialRoutingPolicy(p.Value.IsRestricted, p.Value.AllowedTargetColumnIds.ToHashSet()))));
             return Task.CompletedTask;
@@ -844,7 +831,7 @@ else
     private PersistingComponentStateSubscription _initialStateSubscription;
     public sealed record InitialRoutingPolicy(bool IsRestricted, HashSet<int> AllowedTargetColumnIds);
     public sealed record InitialBoardData(Project Project, List<TicketSummary> Tickets, List<BoardColumn> Columns,
-        List<Pipeline> Pipelines, int? SelectedPipelineId, List<Member> Members, HashSet<int> ActiveProcessorColumnIds,
+        List<Pipeline> Pipelines, int? SelectedPipelineId, HashSet<int> ActiveProcessorColumnIds,
         int PendingApprovalCount, Dictionary<int, InitialRoutingPolicy> RoutingPolicies);
 
     private void StartApprovalRefreshTimer() =>
@@ -869,7 +856,6 @@ else
                 await LoadSelectedPipelineColumnsAsync();
                 ResetLoadedColumns();
                 await RefreshTicketsAsync();
-                _allMembers = await MemberService.ListMembersAsync(Slug);
                 await RefreshPendingApprovalsAsync();
                 StateHasChanged();
             }
@@ -1074,7 +1060,6 @@ else
     {
         KittyClaw.Web.Services.ColumnSortMode.Title,
         KittyClaw.Web.Services.ColumnSortMode.Priority,
-        KittyClaw.Web.Services.ColumnSortMode.Assignee,
         KittyClaw.Web.Services.ColumnSortMode.CreatedAt,
         KittyClaw.Web.Services.ColumnSortMode.UpdatedAt,
         KittyClaw.Web.Services.ColumnSortMode.Tokens,
@@ -1279,7 +1264,6 @@ else
     {
         KittyClaw.Web.Services.ColumnSortMode.Title => L["SortByTitle"],
         KittyClaw.Web.Services.ColumnSortMode.Priority => L["SortByPriority"],
-        KittyClaw.Web.Services.ColumnSortMode.Assignee => L["SortByAssignee"],
         KittyClaw.Web.Services.ColumnSortMode.CreatedAt => L["SortByCreated"],
         KittyClaw.Web.Services.ColumnSortMode.UpdatedAt => L["SortByUpdated"],
         KittyClaw.Web.Services.ColumnSortMode.Tokens => L["SortByTokens"],
@@ -1694,7 +1678,7 @@ else
         await TicketService.DeleteTicketAsync(Slug, t.Id);
         PushUndo($"{L["UndoDelete"]} #{t.Id}", async () =>
         {
-            var restored = await TicketService.CreateTicketAsync(Slug, t.Title, t.Description, t.CreatedBy, t.Status, labelIds, t.Priority, t.AssignedTo, t.ParentId, t.PipelineId, t.ColumnId, t.BlocksParent);
+            var restored = await TicketService.CreateTicketAsync(Slug, t.Title, t.Description, t.CreatedBy, t.Status, labelIds, t.Priority, t.ParentId, t.PipelineId, t.ColumnId, t.BlocksParent);
             if (restored is not null)
                 await MarkTicketViewedAsync(restored.Id);
         });
@@ -1704,11 +1688,5 @@ else
         await RefreshTicketsAsync();
     }
 
-    private string MemberDisplayName(string? slug)
-    {
-        if (string.IsNullOrEmpty(slug)) return "";
-        var member = _allMembers.FirstOrDefault(m => m.Slug == slug);
-        return member?.Name ?? slug;
-    }
 
 }

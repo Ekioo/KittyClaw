@@ -9,6 +9,7 @@ public sealed class MistralSupportTests
     [Fact]
     public void ModelCatalog_ContainsCurrentVibeModels()
     {
+        Assert.Equal("mistral:mistral-large-4", MistralCli.Models[0]);
         Assert.Contains("mistral:mistral-large-3", MistralCli.Models);
         Assert.Contains("mistral:mistral-medium-latest", MistralCli.Models);
         Assert.Contains("mistral:zai-glm-5-3", MistralCli.Models);

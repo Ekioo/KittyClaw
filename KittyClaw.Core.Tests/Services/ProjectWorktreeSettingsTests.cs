@@ -8,6 +8,38 @@ namespace KittyClaw.Core.Tests.Services;
 
 public sealed class ProjectWorktreeSettingsTests
 {
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task ClearBranch_RequiresDisabledWorktrees_AndPreservesSettings(string empty)
+    {
+        using var temp = new TempDir();
+        var repository = CreateRepository(temp.Path, "dev");
+        var projects = new ProjectService(Path.Combine(temp.Path, "data"));
+        var project = await projects.CreateProjectAsync("clear-branch");
+        await projects.UpdateProjectAsync(project.Slug, repository,
+            fallbackModel: "grok-4.5", updateFallback: true,
+            worktreesEnabled: true, integrationBranch: "dev", repositoryPath: repository);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => projects.UpdateProjectAsync(
+            project.Slug, null, worktreesEnabled: true, integrationBranch: empty));
+        var loaded = await projects.GetProjectAsync(project.Slug);
+        Assert.True(loaded!.WorktreesEnabled);
+        Assert.Equal("dev", loaded.IntegrationBranch);
+        await projects.UpdateProjectAsync(project.Slug, null, worktreesEnabled: false);
+        Assert.Equal("dev", (await projects.GetProjectAsync(project.Slug))!.IntegrationBranch);
+        await projects.UpdateProjectAsync(project.Slug, null, integrationBranch: empty);
+        loaded = await new ProjectService(Path.Combine(temp.Path, "data")).GetProjectAsync(project.Slug);
+        Assert.Null(loaded!.IntegrationBranch);
+        Assert.False(loaded.WorktreesEnabled);
+        Assert.Equal(repository, loaded.WorkspacePath);
+        Assert.Equal(repository, loaded.RepositoryPath);
+        Assert.Equal("grok-4.5", loaded.FallbackModel);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => projects.UpdateProjectAsync(
+            project.Slug, null, worktreesEnabled: true));
+        Assert.False((await projects.GetProjectAsync(project.Slug))!.WorktreesEnabled);
+    }
+
     [Fact]
     public async Task AgentPermissions_DefaultToObserve_AndPersistEnforceMode()
     {

@@ -38,7 +38,7 @@ public sealed class PipelineKitCreationTests : IDisposable
             ? (await new ColumnScheduledTaskService(f.Projects).ListAsync(f.Slug, source.ColumnId)).Single().Actions.Single()
             : (placement == "before" ? processor.BeforeActions : processor.AfterActions).Single();
         Assert.Equal("Renamed target", Assert.IsType<CreateTicketActionSpec>(action.Action).Status);
-        var tickets = new TicketService(f.Projects, new MemberService(f.Projects));
+        var tickets = new TicketService(f.Projects);
         var incoming = await tickets.CreateTicketAsync(f.Slug, "Incoming", pipelineId: installed.PipelineId, columnId: source.ColumnId);
         var result = await new ColumnActionExecutor(f.Projects, tickets, NullLogger<ColumnActionExecutor>.Instance)
             .ExecuteAsync(f.Slug, processor, new ColumnExecution { Id = "test", TicketId = incoming.Id },

@@ -61,6 +61,7 @@ public sealed class CodexSupportTests
     {
         Assert.Equal(
         [
+            "codex:gpt-6.3-astra",
             "codex:gpt-6.2-astra",
             "codex:gpt-6.2-sol",
             "codex:gpt-6-astra",
@@ -145,8 +146,8 @@ public sealed class CodexSupportTests
         Assert.Equal(3, run.CacheReadTokens);
         Assert.Equal(4, run.OutputTokens);
         Assert.True(run.CostIsEstimated);
-        // Seven uncached input tokens at $4/M, three cached at $0.4/M, four output at $20/M.
-        Assert.Equal(0.0001092m, run.TotalCostUsd);
+        // Seven uncached input tokens at $5/M, three cached at $0.5/M, four output at $30/M.
+        Assert.Equal(0.0001565m, run.TotalCostUsd);
     }
 
     [Fact]

@@ -11,22 +11,19 @@ namespace KittyClaw.Web.Extensions;
 /// Markdig extension that transforms @username into a styled mention span.
 /// Slugged names like @game-designer are displayed as "Game Designer".
 /// </summary>
-public class MentionExtension(HashSet<string> knownMembers) : IMarkdownExtension
+public class MentionExtension : IMarkdownExtension
 {
     public void Setup(MarkdownPipelineBuilder pipeline) =>
-        pipeline.InlineParsers.Insert(0, new MentionParser(knownMembers));
+        pipeline.InlineParsers.Insert(0, new MentionParser());
 
     public void Setup(MarkdownPipeline pipeline, IMarkdownRenderer renderer) { }
 }
 
 public partial class MentionParser : InlineParser
 {
-    private readonly HashSet<string> _knownMembers;
-
-    public MentionParser(HashSet<string> knownMembers)
+    public MentionParser()
     {
         OpeningCharacters = ['@'];
-        _knownMembers = knownMembers;
     }
 
     public override bool Match(InlineProcessor processor, ref StringSlice slice)
@@ -49,10 +46,8 @@ public partial class MentionParser : InlineParser
         var escapedHandle = System.Net.WebUtility.HtmlEncode(handle);
         var escapedDisplay = System.Net.WebUtility.HtmlEncode(displayName);
 
-        var cssClass = _knownMembers.Contains(handle) ? "mention" : "mention mention-unknown";
-
         processor.Inline = new HtmlInline(
-            $"<span class=\"{cssClass}\" title=\"@{escapedHandle}\">@{escapedDisplay}</span>");
+            $"<span class=\"mention\" title=\"@{escapedHandle}\">@{escapedDisplay}</span>");
         return true;
     }
 

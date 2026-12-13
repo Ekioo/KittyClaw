@@ -14,8 +14,8 @@ public sealed class TicketDependencyApiTests
     {
         var projects = new ProjectService(tmp.Path);
         var project = await projects.CreateProjectAsync("dep-api-test");
-        var members = new MemberService(projects);
-        return (new TicketService(projects, members), project.Slug);
+
+        return (new TicketService(projects), project.Slug);
     }
 
     // ------------------------------------------------------------------
@@ -247,8 +247,8 @@ public sealed class TicketDependencyApiTests
         using var tmp = new TempDir();
         var projects = new ProjectService(tmp.Path);
         var project = await projects.CreateProjectAsync("resolved-dependency-summary-test");
-        var members = new MemberService(projects);
-        var tickets = new TicketService(projects, members);
+
+        var tickets = new TicketService(projects);
         var pipelines = new PipelineService(projects);
         var columns = new ColumnService(projects);
         var delivery = await pipelines.CreateAsync(project.Slug, "Delivery");

@@ -40,7 +40,7 @@ public sealed class ColumnProcessingCapitalizationTests : IDisposable
         var project = await projects.CreateProjectAsync("Capitalization recovery");
         var pipelines = new PipelineService(projects);
         var columns = new ColumnService(projects);
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var skills = new ProjectSkillService(projects);
         var processors = new ColumnProcessorService(projects, skills);
         var executions = new ColumnExecutionService(projects, tickets);
@@ -103,7 +103,7 @@ public sealed class ColumnProcessingCapitalizationTests : IDisposable
         var project = await projects.CreateProjectAsync("Downstream feedback attribution");
         var pipelines = new PipelineService(projects);
         var columns = new ColumnService(projects);
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var skills = new ProjectSkillService(projects);
         var processors = new ColumnProcessorService(projects, skills);
         var executions = new ColumnExecutionService(projects, tickets);

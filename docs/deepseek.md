@@ -11,8 +11,8 @@ an Anthropic API key or an Anthropic account for DeepSeek runs.
 2. Create an API key on the [DeepSeek platform](https://platform.deepseek.com/).
 3. Open the KittyClaw project, then **Project settings → Secure vault**.
 4. Save the secret with the exact name `DEEPSEEK_API_KEY`.
-5. Select `deepseek:deepseek-v4-pro[1m]`, `deepseek:deepseek-v4-pro`, or
-   `deepseek:deepseek-v4-flash` in a member, processor, automation, or chat model selector.
+5. Select `deepseek:deepseek-flash`, `deepseek:deepseek-v4-pro[1m]`, or
+   `deepseek:deepseek-v4-pro` in a processor, automation, or chat model selector.
 
 The secret is write-only in the UI. KittyClaw decrypts it only when starting an agent process for
 that project, maps it to the authentication variable expected by Claude Code, and does not expose
@@ -35,7 +35,10 @@ credential check.
 ## Models
 
 - `deepseek:deepseek-v4-pro[1m]` — the main high-capability model.
-- `deepseek:deepseek-v4-flash` — the faster, lower-cost model and sub-agent default.
+- `deepseek:deepseek-flash` — the current V4.1 Flash model and sub-agent default.
+
+The legacy `deepseek:deepseek-v4-flash` selection remains available for existing
+configurations; DeepSeek routes it to the same V4.1 Flash model.
 
 KittyClaw keeps DeepSeek sessions, evidence, and cost estimates separate from Claude sessions even
 though both use the `claude` executable.

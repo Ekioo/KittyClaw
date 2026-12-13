@@ -11,8 +11,8 @@ public sealed class TicketDependencyMigrationTests
     {
         var projects = new ProjectService(tmp.Path);
         var project = await projects.CreateProjectAsync("dep-test");
-        var members = new MemberService(projects);
-        var tickets = new TicketService(projects, members);
+
+        var tickets = new TicketService(projects);
         return (tickets, project.Slug);
     }
 

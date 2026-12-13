@@ -12,7 +12,7 @@ public sealed class TicketAttachmentLifecycleTests
         using var directory = new TempDir();
         var projects = new ProjectService(directory.Path);
         var project = await projects.CreateProjectAsync("Edited discussion");
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var ticket = await tickets.CreateTicketAsync(project.Slug, "File");
         var files = new TicketAttachmentService(projects);
         using var input = new MemoryStream([1]);
@@ -33,7 +33,7 @@ public sealed class TicketAttachmentLifecycleTests
         using var directory = new TempDir();
         var projects = new ProjectService(directory.Path);
         var project = await projects.CreateProjectAsync("Files");
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var first = await tickets.CreateTicketAsync(project.Slug, "Keep");
         var second = await tickets.CreateTicketAsync(project.Slug, "Delete");
         var files = new TicketAttachmentService(projects);
@@ -77,7 +77,7 @@ public sealed class TicketAttachmentLifecycleTests
         using var directory = new TempDir();
         var projects = new ProjectService(directory.Path);
         var project = await projects.CreateProjectAsync("Legacy");
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var ticket = await tickets.CreateTicketAsync(project.Slug, "Legacy upload");
         await using (var db = projects.GetProjectDb(project.Slug))
         {

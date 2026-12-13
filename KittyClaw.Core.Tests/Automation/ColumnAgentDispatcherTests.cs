@@ -40,7 +40,7 @@ public sealed class ColumnAgentDispatcherTests
 
         var contract = ColumnAgentDispatcher.BuildRuntimeContract(processor);
 
-        Assert.Contains("Never PATCH or otherwise change the current ticket's pipeline, column, status, or assignedTo", contract);
+        Assert.Contains("Never PATCH or otherwise change the current ticket's pipeline, column, or status", contract);
         Assert.Contains("final JSON outcome", contract);
         Assert.Contains(".agents/processors/column-19/memory/MEMORY.md", contract);
         Assert.Contains("never create or use `.agents/column-19/memory.md`", contract);

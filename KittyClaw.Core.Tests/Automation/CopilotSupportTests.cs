@@ -11,9 +11,12 @@ public sealed class CopilotSupportTests
     public async Task Catalog_includes_cli_default_and_current_model_families()
     {
         Assert.Contains("copilot:default", CopilotCli.Models);
+        Assert.Contains("copilot:gpt-6.3-astra", CopilotCli.Models);
         Assert.Contains("copilot:gpt-6.2-astra", CopilotCli.Models);
+        Assert.Contains("copilot:claude-fable-5.2", CopilotCli.Models);
         Assert.Contains("copilot:claude-sonnet-5.5", CopilotCli.Models);
         Assert.Contains("copilot:gemini-4-argon", CopilotCli.Models);
+        Assert.Contains("copilot:gemini-4-neon", CopilotCli.Models);
         Assert.Null(CopilotCli.ToCliModel("copilot:default"));
         Assert.Equal("gpt-6.2-astra", CopilotCli.ToCliModel("copilot:gpt-6.2-astra"));
     }

@@ -16,7 +16,7 @@ public sealed class ColumnActionExecutorTests : IDisposable
     public ColumnActionExecutorTests()
     {
         _projects = new ProjectService(_temp.Path);
-        _tickets = new TicketService(_projects, new MemberService(_projects));
+        _tickets = new TicketService(_projects);
         _executor = new ColumnActionExecutor(
             _projects, _tickets, NullLogger<ColumnActionExecutor>.Instance);
     }

@@ -17,7 +17,6 @@ public class TodoDbContext : DbContext
     public DbSet<TicketQuestion> TicketQuestions => Set<TicketQuestion>();
     public DbSet<ColumnScheduledTask> ColumnScheduledTasks => Set<ColumnScheduledTask>();
     public DbSet<ColumnScheduledTaskRun> ColumnScheduledTaskRuns => Set<ColumnScheduledTaskRun>();
-    public DbSet<Member> Members => Set<Member>();
     public DbSet<ChatMessageRow> ChatMessages => Set<ChatMessageRow>();
     public DbSet<TicketDependency> TicketDependencies => Set<TicketDependency>();
 
@@ -122,11 +121,6 @@ public class TodoDbContext : DbContext
             e.HasKey(x => x.Id);
             e.Ignore(x => x.CompletedActionIds);
             e.HasIndex(x => new { x.TaskId, x.Status });
-        });
-
-        modelBuilder.Entity<Member>(e =>
-        {
-            e.HasKey(m => m.Id);
         });
 
         modelBuilder.Entity<ChatMessageRow>(e =>

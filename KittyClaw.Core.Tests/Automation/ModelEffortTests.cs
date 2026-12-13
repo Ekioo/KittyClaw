@@ -18,6 +18,7 @@ public sealed class ModelEffortTests
     [InlineData("claude-sonnet-4-6")]
     [InlineData("codex:gpt-6.1-sol")]
     [InlineData("codex:gpt-6.2-sol")]
+    [InlineData("codex:gpt-6.3-astra")]
     public void MissingEffort_ResolvesToAnExplicitSupportedValue(string model)
     {
         Assert.Equal("medium", ModelEffort.Effective(model, null));
@@ -34,6 +35,7 @@ public sealed class ModelEffortTests
         Assert.DoesNotContain("xhigh", ModelEffort.Options("claude-opus-4-6"));
         Assert.Contains("ultra", ModelEffort.Options("codex:gpt-6.1-sol"));
         Assert.Contains("ultra", ModelEffort.Options("codex:gpt-6.2-sol"));
+        Assert.DoesNotContain("ultra", ModelEffort.Options("codex:gpt-6.3-astra"));
         Assert.DoesNotContain("ultra", ModelEffort.Options("codex:gpt-6-luna"));
     }
 

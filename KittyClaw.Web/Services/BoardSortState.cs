@@ -10,7 +10,6 @@ public enum ColumnSortMode
     Manual,
     Title,
     Priority,
-    Assignee,
     CreatedAt,
     UpdatedAt,
     Tokens
@@ -75,9 +74,6 @@ public sealed class BoardSortState
                 Comparer<string>.Create((a, b) => string.Compare(a, b, StringComparison.OrdinalIgnoreCase)),
                 direction, nullsLast: false),
             ColumnSortMode.Priority => OrderBy(list, t => (int)t.Priority, Comparer<int>.Default, direction, nullsLast: false),
-            ColumnSortMode.Assignee => OrderByNullable(list, t => t.AssignedTo,
-                Comparer<string>.Create((a, b) => string.Compare(a, b, StringComparison.OrdinalIgnoreCase)),
-                direction),
             ColumnSortMode.CreatedAt => OrderBy(list, t => t.CreatedAt, Comparer<DateTime>.Default, direction, nullsLast: false),
             ColumnSortMode.UpdatedAt => OrderBy(list, t => t.UpdatedAt, Comparer<DateTime>.Default, direction, nullsLast: false),
             ColumnSortMode.Tokens => OrderBy(list, t => t.AgentTokens, Comparer<long>.Default, direction, nullsLast: false),

@@ -14,7 +14,7 @@ public sealed class TicketColumnValidationTests
         var project = await projects.CreateProjectAsync("criteria-entry");
         var slug = project.Slug;
         var columns = new ColumnService(projects);
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         await columns.ListColumnsAsync(slug);
         var destination = await columns.CreateColumnAsync(slug, "Protected", requireAcceptanceCriteria: true);
         Assert.True((await columns.ListColumnsAsync(slug)).Single(c => c.Id == destination.Id).RequireAcceptanceCriteria);
@@ -44,7 +44,7 @@ public sealed class TicketColumnValidationTests
         var project = await projects.CreateProjectAsync("criteria-existing");
         var slug = project.Slug;
         var columns = new ColumnService(projects);
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         await columns.ListColumnsAsync(slug);
         var destination = await columns.CreateColumnAsync(slug, "Protected");
         Assert.False(destination.RequireAcceptanceCriteria);
@@ -72,7 +72,7 @@ public sealed class TicketColumnValidationTests
         var project = await projects.CreateProjectAsync("validated-entry");
         var slug = project.Slug;
         var columns = new ColumnService(projects);
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         await columns.ListColumnsAsync(slug);
         var destination = await columns.CreateColumnAsync(slug, "Validated", requireValidatedAcceptanceCriteria: true);
         Assert.False(destination.RequireAcceptanceCriteria); // Validation also implies presence independently.
@@ -103,8 +103,8 @@ public sealed class TicketColumnValidationTests
     {
         var projects = new ProjectService(tmp.Path);
         var project = projects.CreateProjectAsync("col-val").GetAwaiter().GetResult();
-        var members = new MemberService(projects);
-        var tickets = new TicketService(projects, members);
+
+        var tickets = new TicketService(projects);
         // Ensure default columns are seeded (same path as the board).
         var columns = new ColumnService(projects);
         columns.ListColumnsAsync(project.Slug).GetAwaiter().GetResult();
@@ -193,46 +193,7 @@ public sealed class TicketColumnValidationTests
         Assert.Equal("Todo", reloaded!.Status);
     }
 
-    [Fact]
-    public async Task OwnerActionRole_AssignsOwnerOnEntry_AndClearsTheAutomaticAssignmentOnExit()
-    {
-        using var tmp = new TempDir();
-        var projects = new ProjectService(tmp.Path);
-        var project = await projects.CreateProjectAsync("owner-action");
-        var pipelines = new PipelineService(projects);
-        var columns = new ColumnService(projects);
-        var members = new MemberService(projects);
-        var tickets = new TicketService(projects, members);
-        var pipeline = await pipelines.CreateAsync(project.Slug, "Review");
-        var ready = await columns.CreateColumnAsync(project.Slug, "Ready", pipelineId: pipeline.Id);
-        var decision = await columns.CreateColumnAsync(project.Slug, "Decision", pipelineId: pipeline.Id,
-            role: ColumnRole.OwnerAction);
-        var ticket = await tickets.CreateTicketAsync(project.Slug, "Choose", status: ready.Name,
-            pipelineId: pipeline.Id, columnId: ready.Id);
 
-        var waiting = await tickets.MoveTicketAsync(project.Slug, ticket.Id, decision.Name);
-        Assert.Equal("owner", waiting!.AssignedTo);
-
-        var resumed = await tickets.MoveTicketAsync(project.Slug, ticket.Id, ready.Name);
-        Assert.Null(resumed!.AssignedTo);
-    }
-
-    [Fact]
-    public async Task OwnerActionRole_AppliesToTicketsCreatedDirectlyInTheColumn()
-    {
-        using var tmp = new TempDir();
-        var projects = new ProjectService(tmp.Path);
-        var project = await projects.CreateProjectAsync("owner-action-create");
-        var pipeline = await new PipelineService(projects).CreateAsync(project.Slug, "Review");
-        var column = await new ColumnService(projects).CreateColumnAsync(project.Slug, "Decision",
-            pipelineId: pipeline.Id, role: ColumnRole.OwnerAction);
-        var tickets = new TicketService(projects, new MemberService(projects));
-
-        var ticket = await tickets.CreateTicketAsync(project.Slug, "Choose", status: column.Name,
-            pipelineId: pipeline.Id, columnId: column.Id);
-
-        Assert.Equal("owner", ticket.AssignedTo);
-    }
 
     [Fact]
     public async Task CountOwnerActionTicketsAsync_UsesColumnRoleAndTracksMoves()
@@ -245,7 +206,7 @@ public sealed class TicketColumnValidationTests
         var ready = await columns.CreateColumnAsync(project.Slug, "Ready", pipelineId: pipeline.Id);
         var decision = await columns.CreateColumnAsync(project.Slug, "Custom renamed handoff",
             pipelineId: pipeline.Id, role: ColumnRole.OwnerAction);
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var first = await tickets.CreateTicketAsync(project.Slug, "Choose A", status: decision.Name,
             pipelineId: pipeline.Id, columnId: decision.Id);
         await tickets.CreateTicketAsync(project.Slug, "Choose B", status: decision.Name,

@@ -23,7 +23,6 @@ public sealed partial class McpEndpointTests
         "configure_local_model",
         "create_column",
         "create_label",
-        "create_member",
         "create_pipeline",
         "create_project",
         "create_project_skill",
@@ -32,7 +31,6 @@ public sealed partial class McpEndpointTests
         "delete_column_processor",
         "delete_column_scheduled_tasks",
         "delete_label",
-        "delete_member",
         "delete_project_skill",
         "delete_ticket",
         "delete_ticket_comment",
@@ -82,7 +80,6 @@ public sealed partial class McpEndpointTests
         "transfer_ticket",
         "update_column",
         "update_label",
-        "update_member",
         "update_pipeline",
         "update_project",
         "update_project_skill",
@@ -140,10 +137,34 @@ public sealed partial class McpEndpointTests
     }
 
     [Fact]
+    public async Task Management_RejectsRetiredProjectSettingsWithoutClearingWorkspace()
+    {
+        var project = await NewProjectAsync();
+        using var workspace = new TempDir();
+        await CallAsync("update_project", new()
+        {
+            ["project"] = project, ["request"] = new { workspacePath = workspace.Path },
+        });
+
+        var retiredSettings = new { updateReviewColumn = true, updateReviewColumnId = 1 };
+        using var patch = await _http.PatchAsJsonAsync($"/api/projects/{project}", retiredSettings);
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, patch.StatusCode);
+
+        var result = await _mcp!.CallToolAsync("update_project", new Dictionary<string, object?>
+        {
+            ["project"] = project, ["request"] = retiredSettings,
+        });
+        Assert.True(result.IsError);
+
+        var saved = await _http.GetFromJsonAsync<JsonElement>($"/api/projects/{project}");
+        Assert.Equal(workspace.Path, saved.GetProperty("workspacePath").GetString());
+        Assert.False(saved.TryGetProperty("updateReviewColumnId", out _));
+    }
+
+    [Fact]
     public async Task Management_CreateConfigureAndDelete_RoundTripsThroughRest()
     {
         var project = await NewProjectAsync();
-        var member = await CallAsync("create_member", new() { ["project"] = project, ["request"] = new { name = "Reviewer" } });
         var pipeline = await CallAsync("create_pipeline", new() { ["project"] = project, ["request"] = new { name = "Research" } });
         var pipelineId = pipeline.GetProperty("id").GetInt32();
         var column = await CallAsync("create_column", new()
@@ -163,7 +184,7 @@ public sealed partial class McpEndpointTests
         await CallAsync("update_ticket", new()
         {
             ["project"] = project, ["id"] = id,
-            ["request"] = new { author = "owner", title = "Updated through MCP", priority = "Critical", assignedTo = member.GetProperty("slug").GetString() },
+            ["request"] = new { author = "owner", title = "Updated through MCP", priority = "Critical" },
         });
         var ticket = await _http.GetFromJsonAsync<JsonElement>($"/api/projects/{project}/tickets/{id}");
         Assert.Equal("Updated through MCP", ticket.GetProperty("title").GetString());

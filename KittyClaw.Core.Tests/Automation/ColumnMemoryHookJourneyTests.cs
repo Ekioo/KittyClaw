@@ -29,7 +29,7 @@ public sealed class ColumnMemoryHookJourneyTests
         await projects.UpdateProjectAsync(project.Slug, repo, worktreesEnabled: false);
         await projects.TogglePauseAsync(project.Slug);
         var columns = new ColumnService(projects);
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var processors = new ColumnProcessorService(projects, new ProjectSkillService(projects));
         var todo = await columns.CreateColumnAsync(project.Slug, "Todo");
         var worker = await columns.CreateColumnAsync(project.Slug, "Worker A");

@@ -27,7 +27,7 @@ public sealed class BoardColumnSummaryTests
         var projects = new ProjectService(temp.Path);
         var project = await projects.CreateProjectAsync("Root summary");
         var columns = new ColumnService(projects);
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var parent = await tickets.CreateTicketAsync(project.Slug, "Parent", status: "Todo");
         await tickets.CreateTicketAsync(project.Slug, "Child", status: "Todo", parentId: parent.Id);
         await tickets.CreateTicketAsync(project.Slug, "Completed", status: "Done");
@@ -49,7 +49,7 @@ public sealed class BoardColumnSummaryTests
         var projects = new ProjectService(temp.Path);
         var project = await projects.CreateProjectAsync("Pipeline summary");
         var columns = new ColumnService(projects);
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var mainTodo = (await columns.ListColumnsAsync(project.Slug)).Single(c => c.Name == "Todo");
         var release = await new PipelineService(projects).CreateAsync(project.Slug, "Release");
         var releaseTodo = await columns.CreateColumnAsync(project.Slug, "Todo", pipelineId: release.Id);

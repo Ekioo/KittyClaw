@@ -6,17 +6,13 @@ using KittyClaw.Web.Api;
 namespace KittyClaw.Web.Services;
 
 public sealed class ChatConversationLookup(
-    ProjectService projects, MemberService members, ChatService chats, SessionRegistry sessions, AgentRunRegistry runs)
+    ProjectService projects, ChatService chats, SessionRegistry sessions, AgentRunRegistry runs)
 {
     public async Task<ChatTargetsResponse?> GetTargetsAsync(string slug)
     {
         if (await projects.GetProjectAsync(slug) is null) return null;
 
-        var targets = new List<ChatTargetDto> { new("owner-chat", "KittyClaw", "claude") };
-        foreach (var member in await members.ListMembersAsync(slug))
-            targets.Add(new(member.Slug, member.Name, "member"));
-
-        return new(await chats.LastTargetAsync(slug), targets);
+        return new(null, [new("owner-chat", "KittyClaw", "claude")]);
     }
 
     public async Task<ChatModelResponse?> GetModelAsync(string slug, string target, bool? hasMessages = null)
