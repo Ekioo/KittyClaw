@@ -10,10 +10,10 @@ public sealed class DeepSeekSupportTests
     {
         Assert.Equal(
         [
+            "deepseek:deepseek-flash",
             "deepseek:deepseek-v4-pro[1m]",
             "deepseek:deepseek-v4-pro",
             "deepseek:deepseek-v4-flash",
-            "deepseek:deepseek-flash",
         ], DeepSeekModelCatalog.Models);
     }
 
@@ -31,7 +31,7 @@ public sealed class DeepSeekSupportTests
         Assert.Equal("https://api.deepseek.com/anthropic", target.Environment["ANTHROPIC_BASE_URL"]);
         Assert.Equal(resolved, target.Environment["ANTHROPIC_MODEL"]);
         Assert.Equal("deepseek-v4-pro[1m]", target.Environment["ANTHROPIC_DEFAULT_OPUS_MODEL"]);
-        Assert.Equal("deepseek-v4-flash", target.Environment["CLAUDE_CODE_SUBAGENT_MODEL"]);
+        Assert.Equal("deepseek-flash", target.Environment["CLAUDE_CODE_SUBAGENT_MODEL"]);
         Assert.Equal("max", target.Environment["CLAUDE_CODE_EFFORT_LEVEL"]);
         Assert.False(target.Environment.ContainsKey("ANTHROPIC_AUTH_TOKEN"));
         Assert.Null(target.ValidationError);

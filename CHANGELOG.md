@@ -4,6 +4,14 @@ All notable changes to KittyClaw.
 
 ## [Unreleased]
 
+### Added
+
+- Offer GPT-6.3 Astra in Codex, Mistral Large 4 in Vibe, and GPT-6.3 Astra, Claude Fable, and Gemini 4 Neon in Copilot selectors.
+
+### Changed
+
+- Refresh estimated model prices, including GPT-5.6, older selectable Claude models, Grok 4.3, and GLM 5.4; prefer the current DeepSeek Flash alias.
+
 ### Removed
 
 - Remove automatic and manual creation of project release analysis tickets and the associated project settings.

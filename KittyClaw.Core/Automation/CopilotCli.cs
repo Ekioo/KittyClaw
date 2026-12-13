@@ -32,6 +32,7 @@ public static class CopilotCli
     public static readonly IReadOnlyList<string> Models =
     [
         "copilot:default",
+        "copilot:gpt-6.3-astra",
         "copilot:gpt-6.2-astra",
         "copilot:gpt-6.2-sol",
         "copilot:gpt-6.1-sol",
@@ -43,6 +44,9 @@ public static class CopilotCli
         "copilot:gpt-5.6-sol",
         "copilot:gpt-5.4-nano",
         "copilot:gpt-5.3-codex",
+        "copilot:claude-fable-5.2",
+        "copilot:claude-fable-5.1",
+        "copilot:claude-fable-5",
         "copilot:claude-opus-5.5",
         "copilot:claude-opus-4.8",
         "copilot:claude-sonnet-5.5",
@@ -53,6 +57,7 @@ public static class CopilotCli
         "copilot:gemini-4-argon",
         "copilot:gemini-4-carbon",
         "copilot:gemini-4-hydrogen",
+        "copilot:gemini-4-neon",
         "copilot:gemini-3.8-flash",
         "copilot:mai-code-2",
         "copilot:mai-code-2-flash",

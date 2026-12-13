@@ -25,20 +25,54 @@ The global Costs page aggregates durable agent and JEV cost records across regis
 - The atomic `cost-report-snapshot.json` cache in the KittyClaw data directory, retained across process restarts.
 - Blazor Server for the interactive page and accessible daily bar visualization.
 
+## Model rate refresh (2026-12-13)
+
+The selector now offers Codex GPT-6.3 Astra and Vibe's built-in Mistral Large 4 alias.
+DeepSeek Flash is shown under its current `deepseek-flash` name and used for
+sub-agents; the old Flash name still works. The rate card also recognizes
+Mistral GLM 5.4 for configured Vibe presets and Grok 4.3 when Grok discovers it.
+
+[OpenAI's standard rate card](https://developers.openai.com/api/docs/pricing) lists
+GPT-6.3 Astra at 8 input / 40 output / 0.4 cached input / 10 cache write,
+GPT-5.6 Sol at 5 / 30 / 0.5 / 6.25, Terra at 2 / 12 / 0.2 / 2.5,
+and Luna at 0.2 / 1.2 / 0.02 / 0.25 USD per million tokens. These
+GPT-5.6 prices supersede the earlier values below. A request over 272,000
+input tokens uses the published long-context multiplier when per-request
+usage is available. The [GPT-6.3 model page](https://developers.openai.com/api/docs/models/gpt-6.3-astra)
+documents the same threshold.
+
+The [Claude rate card](https://platform.claude.com/docs/en/about-claude/pricing)
+adds estimates for the selectable Opus 4.8, Sonnet 4.6 and Haiku 4.5 models,
+including five-minute cache writes. The [xAI rate card](https://docs.x.ai/developers/pricing)
+lists Grok 4.3 at 1.25 input / 2.50 output / 0.20 cached input, doubled
+at 200,000 prompt tokens. [Mistral's rate card](https://docs.mistral.ai/inference/pricing)
+lists GLM 5.4 at 1.40 input / 4.40 output / 0.14 cached input. Vibe's
+[configuration guide](https://docs.mistral.ai/vibe/code/cli/configuration)
+documents Large 4 as built in; GLM 5.4 is priced for a configured model but
+is not offered in KittyClaw's static selector.
+
+These are standard token-only estimates. Provider-reported totals still take
+precedence, and existing durable cost records are not repriced.
+GitHub Copilot CLI runs remain unpriced in KittyClaw because its non-interactive
+silent output does not provide token usage or an invoiced total. Copilot billing
+follows [GitHub's model pricing](https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing),
+which can differ from direct provider API rates.
+
 ## Provider rate verification (2026-10-25)
 
 The scheduled verification added missing estimates for the already selectable Grok 4.7
 and 4.6 models: $2 input, $6 output and $0.50 cached input per million tokens, doubled
 at 200,000 prompt tokens, from the [official xAI rate card](https://docs.x.ai/developers/pricing).
 These are standard global rates; Grok Build Fast and regional premiums are not inferred.
-The current OpenAI flagship, Claude, DeepSeek, Mistral Medium 3.5 and TypeSafe prices
-were checked against their official pages; no further price changes were established.
+The OpenAI flagship, Claude, DeepSeek, Mistral Medium 3.5 and TypeSafe prices
+were checked against their official pages at that time; no further price changes were established.
 Legacy entries retain the verification limits described below.
 
 `ModelCostEstimator` uses USD per million tokens, with provider-reported monetary totals
-taking precedence. This refresh updates GPT-5.6 Sol to 4 input / 20 output / 0.4 cached
+taking precedence. This historical refresh set GPT-5.6 Sol to 4 input / 20 output / 0.4 cached
 input / 5 cache write, from the [OpenAI standard rate card](https://developers.openai.com/api/docs/pricing).
-The existing Terra, Luna, GPT-5.5 and GPT-5.4 entries are retained; this refresh does not
+The December 13 refresh above supersedes this price. The existing Terra, Luna,
+GPT-5.5 and GPT-5.4 entries were retained at the time; this refresh did not
 claim fresh verification of every legacy rate. OpenAI writes assume the 30-minute tier.
 
 The [DeepSeek rate card](https://api-docs.deepseek.com/quick_start/pricing/) now lists
@@ -47,8 +81,8 @@ The old Flash alias is billed as the current Flash model. Estimates use the peak
 usage summaries lack per-request timestamps and cannot apply the half-price off-peak schedule.
 Cache creation, when separately reported, is charged as uncached input.
 
-The [Claude rate card](https://platform.claude.com/docs/en/about-claude/pricing) covers
-the four selectable models, including five-minute cache writes. Haiku 5.5 rates increase
+The [Claude rate card](https://platform.claude.com/docs/en/about-claude/pricing) covered
+the four models priced at the time, including five-minute cache writes. Haiku 5.5 rates increase
 fivefold above 100,000 input tokens, including cached tokens. Aggregate usage can cross
 this threshold even when individual requests do not, so these remain estimates.
 
@@ -163,3 +197,14 @@ Medium 3.5 and Devstral retain historical prices; they are absent from the curre
 The existing Mistral Vibe catalog entry zai-glm-5-3 now has an estimate: USD per million tokens of 1.40 input, 4.40 output and 0.14 cache reads. Separately reported cache writes follow the existing Mistral convention of using the uncached input rate. Source: https://docs.mistral.ai/inference/pricing
 
 GLM 5.4 was announced on Mistral Cloud on December 2 with the same rates, but availability in the Vibe hosted catalog has not been verified, so it is not added to the selector. Source: https://mistral.ai/news/glm-5-4/
+
+## GLM 5.3 Flash verification (2026-12-07)
+
+The estimator recognizes `mistral:zai-glm-5-3-flash` at USD per million tokens of
+0.15 input, 0.50 output and 0.03 cache reads, as published in the
+[Mistral pricing table](https://docs.mistral.ai/inference/pricing).
+Separately reported cache writes use the existing uncached-input convention (0.15).
+The [Vibe configuration guide](https://docs.mistral.ai/vibe/code/cli/configuration)
+documents this model through a `[[models]]` preset with `provider = "mistral"`.
+It is not added to the built-in selector because KittyClaw does not create that preset.
+GLM 5.4 remains outside the selector until its Vibe catalog availability is verified.

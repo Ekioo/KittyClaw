@@ -22,6 +22,7 @@ public static class ModelEffort
             return ["low", "medium", "high", "xhigh", "max"];
         if (CodexCli.Models.Contains(model))
             return model.EndsWith("luna", StringComparison.Ordinal)
+                || model == "codex:gpt-6.3-astra"
                 ? ["low", "medium", "high", "xhigh", "max"]
                 : ["low", "medium", "high", "xhigh", "max", "ultra"];
         if (name is "claude-opus-4-6" or "claude-sonnet-4-6")
