@@ -62,12 +62,15 @@ public sealed class ChatService
     {
         await using var db = _projects.GetProjectDb(projectSlug);
         await EnsureTableAsync(db);
-        return await db.ChatMessages.AsNoTracking()
+        var archives = await db.ChatMessages.AsNoTracking()
             .Where(m => m.TargetSlug != "owner-chat" && !m.TargetSlug.StartsWith("owner-chat#ticket-"))
             .GroupBy(m => m.TargetSlug)
-            .Select(group => new ChatArchive(group.Key, group.Count(), group.Max(m => m.CreatedAt)))
-            .OrderByDescending(archive => archive.LastMessageAt)
+            .Select(group => new { Target = group.Key, MessageCount = group.Count(), LastMessageAt = group.Max(m => m.CreatedAt) })
             .ToListAsync();
+        return archives
+            .Select(archive => new ChatArchive(archive.Target, archive.MessageCount, archive.LastMessageAt))
+            .OrderByDescending(archive => archive.LastMessageAt)
+            .ToList();
     }
 
     public async Task<ChatMessagePage> ListPageAsync(
