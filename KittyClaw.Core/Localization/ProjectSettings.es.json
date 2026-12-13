@@ -68,6 +68,8 @@
   "SecretUpdated": "Última sustitución",
   "ReplaceSecret": "Reemplazar secreto",
   "NoSecrets": "No hay secretos guardados.",
+  "SecretVaultUnavailable": "El almacén de secretos del proyecto no puede descifrarse con la cuenta o clave actual. El archivo no se modificó. Restaura la clave original o haz una copia de seguridad y mueve el archivo antes de volver a introducir los secretos. Los nombres mostrados no están verificados.",
+  "SecretNamesUnavailable": "No se pudieron leer nombres de este almacén. Los formatos antiguos los cifraban junto con los valores.",
   "EnterReplacement": "Introduce un valor nuevo para reemplazar este secreto.",
   "SecretSaved": "Secreto guardado de forma segura.",
   "SecretDeleted": "Secreto eliminado.",

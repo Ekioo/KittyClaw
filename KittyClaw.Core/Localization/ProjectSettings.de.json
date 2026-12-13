@@ -68,6 +68,8 @@
   "SecretUpdated": "Zuletzt ersetzt",
   "ReplaceSecret": "Geheimnis ersetzen",
   "NoSecrets": "Keine Geheimnisse gespeichert.",
+  "SecretVaultUnavailable": "Der Projekttresor kann mit dem aktuellen Konto oder Schlüssel nicht entschlüsselt werden. Die Datei blieb unverändert. Stellen Sie den ursprünglichen Schlüssel wieder her oder sichern und verschieben Sie die Tresordatei, bevor Sie Geheimnisse neu eingeben. Angezeigte Namen sind nicht verifiziert.",
+  "SecretNamesUnavailable": "Aus diesem Tresor konnten keine Namen gelesen werden. Ältere Formate verschlüsselten sie zusammen mit den Werten.",
   "EnterReplacement": "Geben Sie einen neuen Wert ein, um dieses Geheimnis zu ersetzen.",
   "SecretSaved": "Geheimnis sicher gespeichert.",
   "SecretDeleted": "Geheimnis gelöscht.",

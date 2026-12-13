@@ -1,4 +1,6 @@
 using System.Text;
+using System.Buffers.Binary;
+using System.Security.Cryptography;
 using KittyClaw.Core.Services;
 using KittyClaw.Core.Tests.Helpers;
 
@@ -40,6 +42,76 @@ public sealed class ProjectSecretVaultTests
         var vaultPath = Assert.Single(Directory.GetFiles(vault.VaultDirectory, "*.vault"));
         Assert.DoesNotContain(value, Encoding.UTF8.GetString(await File.ReadAllBytesAsync(vaultPath)));
         Assert.Equal(value, (await vault.ReadForInjectionAsync("alpha-project"))["API_TOKEN"]);
+        Assert.Contains("API_TOKEN", Encoding.UTF8.GetString(await File.ReadAllBytesAsync(vaultPath)));
+        Assert.Equal("API_TOKEN", Assert.Single(await vault.ListVisibleMetadataAsync("alpha-project")).Name);
+    }
+
+    [Fact]
+    public async Task Lost_key_keeps_names_visible_and_does_not_change_vault()
+    {
+        using var temp = new TempDir();
+        var writer = new ProjectSecretVault(temp.Path, new TestSecretProtector());
+        await writer.SetAsync("alpha", "API_TOKEN", "original-secret-value");
+        var path = Assert.Single(Directory.GetFiles(writer.VaultDirectory, "*.vault"));
+        var original = await File.ReadAllBytesAsync(path);
+        var reader = new ProjectSecretVault(temp.Path, new UnreadableTestSecretProtector());
+
+        var error = await Assert.ThrowsAsync<ProjectSecretProtectionUnavailableException>(
+            () => reader.ListAsync("alpha"));
+        Assert.Contains("cannot be decrypted", error.Message);
+        Assert.DoesNotContain("sensitive native failure", error.Message);
+        Assert.Equal("API_TOKEN", Assert.Single(await reader.ListVisibleMetadataAsync("alpha")).Name);
+        await Assert.ThrowsAsync<ProjectSecretProtectionUnavailableException>(
+            () => reader.SetAsync("alpha", "NEW_TOKEN", "replacement"));
+        Assert.Equal(original, await File.ReadAllBytesAsync(path));
+    }
+
+    [Fact]
+    public async Task Read_upgrades_older_envelope_so_names_survive_a_future_key_loss()
+    {
+        using var temp = new TempDir();
+        var vault = new ProjectSecretVault(temp.Path, new TestSecretProtector());
+        await vault.SetAsync("alpha", "API_TOKEN", "value");
+        var path = Assert.Single(Directory.GetFiles(vault.VaultDirectory, "*.vault"));
+        var current = await File.ReadAllBytesAsync(path);
+        var metadataLength = BinaryPrimitives.ReadInt32LittleEndian(current.AsSpan(6, 4));
+        var previous = new byte[6 + current.Length - 10 - metadataLength];
+        current.AsSpan(0, 6).CopyTo(previous);
+        previous[4] = 2;
+        current.AsSpan(10 + metadataLength).CopyTo(previous.AsSpan(6));
+        await File.WriteAllBytesAsync(path, previous);
+
+        Assert.Empty(await vault.ListVisibleMetadataAsync("alpha"));
+        Assert.Equal("API_TOKEN", Assert.Single(await vault.ListAsync("alpha")).Name);
+        Assert.Equal(3, (await File.ReadAllBytesAsync(path))[4]);
+        Assert.Equal("API_TOKEN", Assert.Single(await vault.ListVisibleMetadataAsync("alpha")).Name);
+    }
+
+    [Fact]
+    public async Task Modified_visible_name_is_rejected_after_decryption()
+    {
+        using var temp = new TempDir();
+        var vault = new ProjectSecretVault(temp.Path, new TestSecretProtector());
+        await vault.SetAsync("alpha", "API_TOKEN", "value");
+        var path = Assert.Single(Directory.GetFiles(vault.VaultDirectory, "*.vault"));
+        var bytes = await File.ReadAllBytesAsync(path);
+        var metadataLength = BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(6, 4));
+        var metadata = Encoding.UTF8.GetString(bytes, 10, metadataLength);
+        Assert.Contains("API_TOKEN", metadata);
+        Encoding.UTF8.GetBytes(metadata.Replace("API_TOKEN", "BAD_TOKEN", StringComparison.Ordinal))
+            .CopyTo(bytes, 10);
+        await File.WriteAllBytesAsync(path, bytes);
+
+        Assert.Equal("BAD_TOKEN", Assert.Single(await vault.ListVisibleMetadataAsync("alpha")).Name);
+        await Assert.ThrowsAsync<InvalidDataException>(() => vault.ReadForInjectionAsync("alpha"));
+    }
+
+    private sealed class UnreadableTestSecretProtector : IProjectSecretProtector
+    {
+        public byte ProtectorId => TestSecretProtector.Id;
+        public string DisplayName => "unreadable test protector";
+        public byte[] Protect(byte[] plaintext) => throw new CryptographicException("sensitive native failure");
+        public byte[] Unprotect(byte[] ciphertext) => throw new CryptographicException("sensitive native failure");
     }
 
     [Fact]

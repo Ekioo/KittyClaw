@@ -2,6 +2,7 @@ using KittyClaw.Core.Services;
 using KittyClaw.Core.Models;
 using KittyClaw.Core.Tests.Helpers;
 using KittyClaw.Core.Tests.Services;
+using System.Security.Cryptography;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace KittyClaw.Core.Tests.Automation;
@@ -36,6 +37,48 @@ public sealed class MockClaudeBinFixture : IDisposable
 [Collection("MockClaude")]
 public class AgentRunnerMockIntegrationTests
 {
+    [Fact]
+    public async Task Unreadable_project_vault_blocks_launch_with_specific_error()
+    {
+        using var tmp = new TempDir();
+        var projects = new ProjectService(tmp.Path);
+        var project = await projects.CreateProjectAsync("unreadable-vault");
+        var workspace = projects.ResolveWorkspacePath(project);
+        Directory.CreateDirectory(workspace);
+        var vault = new ProjectSecretVault(tmp.Path, new RejectingSecretProtector());
+        Directory.CreateDirectory(vault.VaultDirectory);
+        var vaultPath = Path.Combine(vault.VaultDirectory, project.Slug + ".vault");
+        await File.WriteAllBytesAsync(vaultPath, [1, 2, 3, 4]);
+
+        var runner = new AgentRunner(new SessionRegistry(), new AgentRunRegistry(), new RunConcurrencyGate(1),
+            NullLogger<AgentRunner>.Instance, projectSecrets: vault);
+        var run = await runner.RunAsync(new AgentRunContext
+        {
+            ProjectSlug = project.Slug,
+            WorkspacePath = workspace,
+            AgentName = "test-agent",
+            SkillFile = "(inline)",
+            InlineSkillContent = "You are a test agent.",
+            SessionScope = "chat",
+            ConcurrencyGroup = $"chat:{project.Slug}:test-agent",
+        }, CancellationToken.None);
+
+        Assert.Equal(AgentRunStatus.Failed, run.Status);
+        var events = run.SnapshotBuffer();
+        Assert.Contains(events, e => e.Kind == "error" && e.Text.Contains("secret vault cannot be opened"));
+        Assert.DoesNotContain(events, e => e.Text.Contains("Internal runner error"));
+        Assert.DoesNotContain(events, e => e.Kind == "launch");
+        Assert.Equal(new byte[] { 1, 2, 3, 4 }, await File.ReadAllBytesAsync(vaultPath));
+    }
+
+    private sealed class RejectingSecretProtector : IProjectSecretProtector
+    {
+        public byte ProtectorId => ProjectSecretProtectorIds.WindowsDpapi;
+        public string DisplayName => "rejecting test protector";
+        public byte[] Protect(byte[] plaintext) => throw new CryptographicException("sensitive failure");
+        public byte[] Unprotect(byte[] ciphertext) => throw new CryptographicException("sensitive failure");
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(7)]

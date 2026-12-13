@@ -68,6 +68,8 @@
   "SecretUpdated": "Dernier remplacement",
   "ReplaceSecret": "Remplacer le secret",
   "NoSecrets": "Aucun secret enregistré.",
+  "SecretVaultUnavailable": "Le coffre de secrets de ce projet ne peut pas être déchiffré avec le compte ou la clé actuels. Son fichier est intact. Restaurez la clé d’origine, ou sauvegardez et déplacez le coffre avant de saisir à nouveau les secrets. Les noms affichés ici ne sont pas vérifiés.",
+  "SecretNamesUnavailable": "Aucun nom de secret ne peut être lu dans ce coffre. Les anciens formats les chiffraient avec les valeurs.",
   "EnterReplacement": "Saisissez une nouvelle valeur pour remplacer ce secret.",
   "SecretSaved": "Secret enregistré de façon sécurisée.",
   "SecretDeleted": "Secret supprimé.",

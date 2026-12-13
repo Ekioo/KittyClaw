@@ -71,10 +71,16 @@ public sealed class ProjectSecretsHttpTests : IClassFixture<ProjectSecretsHttpTe
             Assert.Equal(HttpStatusCode.ServiceUnavailable, save.StatusCode);
             var saveBody = await save.Content.ReadAsStringAsync();
             Assert.Contains("keyring", saveBody);
+            Assert.Contains("EXISTING", saveBody);
+            Assert.Contains("knownSecrets", saveBody);
+            Assert.DoesNotContain("seeded-before-lock", saveBody);
             Assert.DoesNotContain("locked-vault-secret", saveBody);
 
             var list = await _client.GetAsync($"/api/projects/{slug}/secrets");
             Assert.Equal(HttpStatusCode.ServiceUnavailable, list.StatusCode);
+            var listBody = await list.Content.ReadAsStringAsync();
+            Assert.Contains("EXISTING", listBody);
+            Assert.DoesNotContain("seeded-before-lock", listBody);
         }
         finally
         {

@@ -68,6 +68,8 @@
   "SecretUpdated": "Last replaced",
   "ReplaceSecret": "Replace secret",
   "NoSecrets": "No saved secrets.",
+  "SecretVaultUnavailable": "This project's secret vault cannot be decrypted with the current account or key. Its file was left unchanged. Restore the original key, or back up and move the vault file aside before re-entering secrets. Names shown here may be unverified.",
+  "SecretNamesUnavailable": "No secret names could be read from this vault. Older vault formats encrypted them with the values.",
   "EnterReplacement": "Enter a new value to replace this secret.",
   "SecretSaved": "Secret saved securely.",
   "SecretDeleted": "Secret deleted.",
