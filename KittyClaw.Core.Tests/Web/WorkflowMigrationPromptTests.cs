@@ -468,7 +468,7 @@ public sealed class WorkflowMigrationPromptTests
 
     private static TicketSummary Ticket(int id, string status, int pipelineId, int? columnId) =>
         new(id, $"Ticket {id}", "Description", status, TicketPriority.Required, 0,
-            null, "owner", DateTime.UtcNow, DateTime.UtcNow, [], 0, null, null, [])
+            "owner", DateTime.UtcNow, DateTime.UtcNow, [], 0, null, null, [])
         {
             PipelineId = pipelineId,
             ColumnId = columnId,

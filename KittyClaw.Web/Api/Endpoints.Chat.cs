@@ -236,67 +236,63 @@ public static partial class Endpoints
                 ? "KittyClaw restarted while the previous task was still running. Resume the interrupted task from the existing session and continue from where you stopped. Do not repeat work that is already complete."
                 : req.Message;
 
-            AgentRunContext ctx;
-            if (baseAgent == "owner-chat")
+            var sb = new StringBuilder();
+            sb.AppendLine("# Context");
+            sb.AppendLine();
+            sb.AppendLine("You are an AI assistant embedded in the **KittyClaw** application — a Blazor Server kanban board that orchestrates agentic Claude workflows.");
+            sb.AppendLine($"The owner is currently viewing the project **{project.Name}** (slug: `{slug}`).");
+            sb.AppendLine($"Project workspace: `{workspacePath}`");
+            sb.AppendLine();
+            sb.AppendLine("Respond concisely and helpfully. You can read and modify files in the workspace, create tickets via the API, or give advice.");
+            sb.AppendLine();
+
+            var claudeMd = Path.Combine(workspacePath, "CLAUDE.md");
+            if (File.Exists(claudeMd))
             {
-                var sb = new StringBuilder();
-                sb.AppendLine("# Context");
+                sb.AppendLine("## CLAUDE.md");
                 sb.AppendLine();
-                sb.AppendLine("You are an AI assistant embedded in the **KittyClaw** application — a Blazor Server kanban board that orchestrates agentic Claude workflows.");
-                sb.AppendLine($"The owner is currently viewing the project **{project.Name}** (slug: `{slug}`).");
-                sb.AppendLine($"Project workspace: `{workspacePath}`");
+                sb.AppendLine(await File.ReadAllTextAsync(claudeMd));
                 sb.AppendLine();
-                sb.AppendLine("Respond concisely and helpfully. You can read and modify files in the workspace, create tickets via the API, or give advice.");
-                sb.AppendLine();
-
-                var claudeMd = Path.Combine(workspacePath, "CLAUDE.md");
-                if (File.Exists(claudeMd))
-                {
-                    sb.AppendLine("## CLAUDE.md");
-                    sb.AppendLine();
-                    sb.AppendLine(await File.ReadAllTextAsync(claudeMd));
-                    sb.AppendLine();
-                }
-
-                var baseUrl = $"{http.Request.Scheme}://{http.Request.Host}";
-                sb.AppendLine("## KittyClaw App API");
-                sb.AppendLine();
-                sb.AppendLine($"Base URL: `{baseUrl}`");
-                sb.AppendLine($"Current project slug: `{slug}`");
-                sb.AppendLine();
-                sb.AppendLine("Key endpoints:");
-                sb.AppendLine($"- GET  {baseUrl}/api/projects/{slug}/tickets — list tickets");
-                sb.AppendLine($"- POST {baseUrl}/api/projects/{slug}/tickets — create ticket (body: {{title, createdBy, status, description, priority}})");
-                sb.AppendLine($"- GET  {baseUrl}/api/projects/{slug}/tickets/{{id}} — get ticket");
-                sb.AppendLine($"- POST {baseUrl}/api/projects/{slug}/tickets/{{id}}/comments — add comment (body: {{content, author}})");
-                sb.AppendLine($"- PATCH {baseUrl}/api/projects/{slug}/tickets/{{id}}/status — move ticket (body: {{status, author}})");
-                sb.AppendLine($"- GET  {baseUrl}/api/projects/{slug}/columns — list columns");
-                sb.AppendLine($"- Full API doc: {baseUrl}/api/docs");
-                sb.AppendLine();
-                sb.AppendLine(ColumnWorkflowInstructions.TemporalConfiguration);
-
-                ctx = new AgentRunContext
-                {
-                    ProjectSlug = slug,
-                    WorkspacePath = workspacePath,
-                    AgentName = "owner-chat",
-                    SkillFile = "chat",
-                    InlineSkillContent = ticketContext is null ? sb.ToString() : sb.ToString() + "\n" + ticketContext,
-                    ExtraContext = turnPrompt,
-                    Target = dispatchTarget,
-                    MaxTurns = 20,
-                    ConcurrencyGroup = $"chat:{slug}:{target}",
-                    PresetRunId = runId,
-                    SessionScope = "chat",
-                    TicketId = effectiveTicketId,
-                    RetryOnResumeFailure = true,
-                    OnEventHook = ev => PersistChatEvent(cs, slug, target, ev),
-                    ChatTarget = target,
-                    PendingSteerMessages = pendingSteerMessages,
-                    ConversationHandoff = conversationHandoff,
-                    ImagePaths = imagePaths,
-                };
             }
+
+            var baseUrl = $"{http.Request.Scheme}://{http.Request.Host}";
+            sb.AppendLine("## KittyClaw App API");
+            sb.AppendLine();
+            sb.AppendLine($"Base URL: `{baseUrl}`");
+            sb.AppendLine($"Current project slug: `{slug}`");
+            sb.AppendLine();
+            sb.AppendLine("Key endpoints:");
+            sb.AppendLine($"- GET  {baseUrl}/api/projects/{slug}/tickets — list tickets");
+            sb.AppendLine($"- POST {baseUrl}/api/projects/{slug}/tickets — create ticket (body: {{title, createdBy, status, description, priority}})");
+            sb.AppendLine($"- GET  {baseUrl}/api/projects/{slug}/tickets/{{id}} — get ticket");
+            sb.AppendLine($"- POST {baseUrl}/api/projects/{slug}/tickets/{{id}}/comments — add comment (body: {{content, author}})");
+            sb.AppendLine($"- PATCH {baseUrl}/api/projects/{slug}/tickets/{{id}}/status — move ticket (body: {{status, author}})");
+            sb.AppendLine($"- GET  {baseUrl}/api/projects/{slug}/columns — list columns");
+            sb.AppendLine($"- Full API doc: {baseUrl}/api/docs");
+            sb.AppendLine();
+            sb.AppendLine(ColumnWorkflowInstructions.TemporalConfiguration);
+
+            var ctx = new AgentRunContext
+            {
+                ProjectSlug = slug,
+                WorkspacePath = workspacePath,
+                AgentName = "owner-chat",
+                SkillFile = "chat",
+                InlineSkillContent = ticketContext is null ? sb.ToString() : sb.ToString() + "\n" + ticketContext,
+                ExtraContext = turnPrompt,
+                Target = dispatchTarget,
+                MaxTurns = 20,
+                ConcurrencyGroup = $"chat:{slug}:{target}",
+                PresetRunId = runId,
+                SessionScope = "chat",
+                TicketId = effectiveTicketId,
+                RetryOnResumeFailure = true,
+                OnEventHook = ev => PersistChatEvent(cs, slug, target, ev),
+                ChatTarget = target,
+                PendingSteerMessages = pendingSteerMessages,
+                ConversationHandoff = conversationHandoff,
+                ImagePaths = imagePaths,
+            };
             _ = runner.RunAsync(ctx, CancellationToken.None);
             return Results.Ok(new { runId });
         }).WithTags("Chat");

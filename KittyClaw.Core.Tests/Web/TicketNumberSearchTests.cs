@@ -54,6 +54,6 @@ public sealed class TicketNumberSearchTests
         Assert.Empty(TicketNumberSearch.Find([Ticket(10)], 999));
 
     private static TicketSummary Ticket(int id, int? parentId = null) => new(
-        id, $"Ticket {id}", "", "Todo", TicketPriority.NiceToHave, 0, null, "owner",
+        id, $"Ticket {id}", "", "Todo", TicketPriority.NiceToHave, 0, "owner",
         new DateTime(2026, 1, 1), new DateTime(2026, 1, 1), [], 0, null, parentId, []);
 }
