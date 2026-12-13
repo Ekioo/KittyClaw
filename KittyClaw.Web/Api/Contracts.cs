@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using KittyClaw.Core.Models;
 
 using KittyClaw.Core.Automation;
@@ -73,6 +74,7 @@ public record UpdateColumnRequest(string? Name = null, string? Color = null, Col
 public record ReorderColumnRequest(int ColumnId, int Index);
 public record TicketFocusResponse(int TicketId, int PipelineId, int? ColumnId, string Url);
 public record SetParentRequest(int ParentId, bool Focus = false);
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public record UpdateProjectRequest(
     string? WorkspacePath = null,
     string? FallbackModel = null,
@@ -81,8 +83,6 @@ public record UpdateProjectRequest(
     string? IntegrationBranch = null,
     string? RepositoryPath = null,
     BoundaryEnforcementMode? BoundaryEnforcement = null,
-    int? UpdateReviewColumnId = null,
-    bool UpdateReviewColumn = false,
     string? WorkingFilesPath = null);
 public record SaveLocalModelConfigRequest(string? LocalModelBaseUrl = null, string? LocalModelName = null);
 public record SaveRtkConfigRequest(bool Enabled);

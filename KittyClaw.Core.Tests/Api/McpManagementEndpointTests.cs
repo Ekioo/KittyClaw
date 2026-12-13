@@ -137,6 +137,31 @@ public sealed partial class McpEndpointTests
     }
 
     [Fact]
+    public async Task Management_RejectsRetiredProjectSettingsWithoutClearingWorkspace()
+    {
+        var project = await NewProjectAsync();
+        using var workspace = new TempDir();
+        await CallAsync("update_project", new()
+        {
+            ["project"] = project, ["request"] = new { workspacePath = workspace.Path },
+        });
+
+        var retiredSettings = new { updateReviewColumn = true, updateReviewColumnId = 1 };
+        using var patch = await _http.PatchAsJsonAsync($"/api/projects/{project}", retiredSettings);
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, patch.StatusCode);
+
+        var result = await _mcp!.CallToolAsync("update_project", new Dictionary<string, object?>
+        {
+            ["project"] = project, ["request"] = retiredSettings,
+        });
+        Assert.True(result.IsError);
+
+        var saved = await _http.GetFromJsonAsync<JsonElement>($"/api/projects/{project}");
+        Assert.Equal(workspace.Path, saved.GetProperty("workspacePath").GetString());
+        Assert.False(saved.TryGetProperty("updateReviewColumnId", out _));
+    }
+
+    [Fact]
     public async Task Management_CreateConfigureAndDelete_RoundTripsThroughRest()
     {
         var project = await NewProjectAsync();

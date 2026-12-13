@@ -245,8 +245,6 @@ builder.Services.AddSingleton<KittyClaw.Core.Services.DashboardRefreshService>()
 builder.Services.AddHostedService(sp => sp.GetRequiredService<KittyClaw.Core.Services.DashboardRefreshService>());
 // Auto-promote Scheduled tickets to their target column once FireAt fires (feature #99).
 builder.Services.AddHostedService<KittyClaw.Core.Services.ScheduledPromotionService>();
-builder.Services.AddSingleton<ProjectUpdateReviewService>();
-builder.Services.AddHostedService<ProjectUpdateReviewEngine>();
 builder.Services.AddSingleton<KittyClaw.Web.Services.AgentRunsState>();
 builder.Services.AddHttpClient();
 builder.Services.AddHttpClient(nameof(KittyClaw.Web.Services.ConversationModelCatalog));

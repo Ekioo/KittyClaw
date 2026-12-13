@@ -4,6 +4,10 @@ All notable changes to KittyClaw.
 
 ## [Unreleased]
 
+### Removed
+
+- Remove automatic and manual creation of project release analysis tickets and the associated project settings.
+
 ## [v0.34] — 2026-12-06
 
 Add ticket images and make agent conversations load faster.

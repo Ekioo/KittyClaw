@@ -101,7 +101,7 @@ Ticket creation (`POST /api/projects/{slug}/tickets`) accepts optional `focus: t
 in the JSON body. After successful creation it requests the same kanban card focus
 as the dedicated focus endpoint below. Omitted or false preserves the existing
 behavior. The response remains HTTP 201 with the created ticket and its Location
-header. For example: `{"title":"Analyze release notes","createdBy":"owner","status":"Backlog","focus":true}`.
+header. For example: `{"title":"Check backup logs","createdBy":"owner","status":"Backlog","focus":true}`.
 
 `POST /api/projects/{slug}/tickets/{id}/focus` focuses the ticket card in connected
 views of that project without opening its detail panel or changing ticket data.
