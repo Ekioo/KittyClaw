@@ -21,7 +21,7 @@ public static partial class Endpoints
         MapTicketLabels(api);
         MapTicketReorder(api);
         MapTicketEvidence(api);
-        MapMembers(api);
+        MapMentions(api);
         MapBrowse(api);
         MapSkills(api);
         MapColumnProcessors(api);

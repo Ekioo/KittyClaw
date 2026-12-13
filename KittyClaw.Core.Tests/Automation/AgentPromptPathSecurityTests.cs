@@ -126,27 +126,4 @@ public sealed class AgentPromptPathSecurityTests
         }
     }
 
-    [Fact]
-    public async Task Consolidation_instructions_cannot_include_an_external_link_target()
-    {
-        using var root = new TempDir();
-        using var outside = new TempDir();
-        var projects = new ProjectService(root.Path);
-        var project = await projects.CreateProjectAsync("Consolidation context fixture");
-        var workspace = projects.ResolveWorkspacePath(project);
-        var link = Path.Combine(workspace, ".agents", "memory-consolidation.md");
-        Directory.CreateDirectory(Path.GetDirectoryName(link)!);
-        var sentinel = Path.Combine(outside.Path, "fixture.txt");
-        await File.WriteAllTextAsync(sentinel, "Synthetic external consolidation instructions.");
-        File.CreateSymbolicLink(link, sentinel);
-        try
-        {
-            var runner = new AgentRunner(new SessionRegistry(root.Path), new AgentRunRegistry(),
-                new RunConcurrencyGate(1), NullLogger<AgentRunner>.Instance);
-            var handler = new AgentMemoryHandler(new MemberService(projects), projects, runner, NullLogger.Instance);
-            await Assert.ThrowsAsync<InvalidOperationException>(() => handler.ConsolidateAdHocConversationAsync(
-                project.Slug, workspace, "programmer", "Synthetic conversation.", CancellationToken.None));
-        }
-        finally { File.Delete(link); }
-    }
 }

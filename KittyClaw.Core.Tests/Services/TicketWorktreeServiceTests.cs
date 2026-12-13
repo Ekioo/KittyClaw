@@ -21,7 +21,7 @@ public sealed class TicketWorktreeServiceTests
         var project = await projects.CreateProjectAsync("worktree-inspection");
         await projects.UpdateProjectAsync(project.Slug, workspace);
         Assert.True((await projects.GetProjectAsync(project.Slug))!.WorktreesEnabled);
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var ticket = await tickets.CreateTicketAsync(project.Slug, "Root");
         var service = new TicketWorktreeService(projects, tickets);
         if (brokenMetadata)
@@ -52,7 +52,7 @@ public sealed class TicketWorktreeServiceTests
             var projects = new ProjectService(Path.Combine(root.Path, "data"));
             var project = await projects.CreateProjectAsync("bounded-inspection");
             await projects.UpdateProjectAsync(project.Slug, workspace);
-            var tickets = new TicketService(projects, new MemberService(projects));
+            var tickets = new TicketService(projects);
             var ticket = await tickets.CreateTicketAsync(project.Slug, "Root");
             var service = new TicketWorktreeService(projects, tickets);
 
@@ -591,7 +591,7 @@ public sealed class TicketWorktreeServiceTests
                     repositoryPath: nested ? Path.GetRelativePath(workspace, repository) : null);
             else
                 await projects.UpdateProjectAsync(project.Slug, null, worktreesEnabled: false);
-            var tickets = new TicketService(projects, new MemberService(projects));
+            var tickets = new TicketService(projects);
             return new Fixture(root, workspace, repository, project.Slug, projects, tickets,
                 new TicketWorktreeService(projects, tickets));
         }

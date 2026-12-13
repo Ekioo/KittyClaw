@@ -12,7 +12,7 @@ an Anthropic API key or an Anthropic account for DeepSeek runs.
 3. Open the KittyClaw project, then **Project settings → Secure vault**.
 4. Save the secret with the exact name `DEEPSEEK_API_KEY`.
 5. Select `deepseek:deepseek-v4-pro[1m]`, `deepseek:deepseek-v4-pro`, or
-   `deepseek:deepseek-v4-flash` in a member, processor, automation, or chat model selector.
+   `deepseek:deepseek-v4-flash` in a processor, automation, or chat model selector.
 
 The secret is write-only in the UI. KittyClaw decrypts it only when starting an agent process for
 that project, maps it to the authentication variable expected by Claude Code, and does not expose

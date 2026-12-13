@@ -114,11 +114,7 @@ public sealed class EndpointsRefactorTests : IClassFixture<EndpointsRefactorTest
         "GET /api/projects/{slug}/tickets/{id}/labels",
         "PUT /api/projects/{slug}/tickets/{id}/labels",
         "PATCH /api/projects/{slug}/tickets/{id}/labels",
-        // Members
-        "GET /api/projects/{slug}/members",
-        "POST /api/projects/{slug}/members",
-        "PATCH /api/projects/{slug}/members/{memberId}",
-        "DELETE /api/projects/{slug}/members/{memberId}",
+        // Mentions
         "GET /api/projects/{slug}/mentions/{handle}",
         // Browse
         "GET /api/browse/capabilities",
@@ -186,6 +182,7 @@ public sealed class EndpointsRefactorTests : IClassFixture<EndpointsRefactorTest
         "GET /api/projects/{slug}/tickets/{id}/brief",
         // Chat
         "GET /api/projects/{slug}/chat/targets",
+        "GET /api/projects/{slug}/chat/archives",
         "GET /api/projects/{slug}/chat/messages",
         "GET /api/projects/{slug}/chat/active",
         "GET /api/projects/{slug}/chat/model",
@@ -284,10 +281,6 @@ public sealed class EndpointsRefactorTests : IClassFixture<EndpointsRefactorTest
         ["PATCH /api/projects/{slug}/labels/{labelId}"] = "Labels",
         ["GET /api/projects/{slug}/tickets/{id}/labels"] = "Labels",
         ["PUT /api/projects/{slug}/tickets/{id}/labels"] = "Labels",
-        ["GET /api/projects/{slug}/members"] = "Members",
-        ["POST /api/projects/{slug}/members"] = "Members",
-        ["PATCH /api/projects/{slug}/members/{memberId}"] = "Members",
-        ["DELETE /api/projects/{slug}/members/{memberId}"] = "Members",
         ["GET /api/projects/{slug}/mentions/{handle}"] = "Mentions",
         ["GET /api/browse/capabilities"] = "Browse",
         ["POST /api/browse/folder"] = "Browse",
@@ -326,6 +319,7 @@ public sealed class EndpointsRefactorTests : IClassFixture<EndpointsRefactorTest
         ["GET /api/projects/{slug}/tickets/{id}/evidence"] = "Evidence",
         ["GET /api/projects/{slug}/tickets/{id}/brief"] = "Evidence",
         ["GET /api/projects/{slug}/chat/targets"] = "Chat",
+        ["GET /api/projects/{slug}/chat/archives"] = "Chat",
         ["GET /api/projects/{slug}/chat/messages"] = "Chat",
         ["GET /api/projects/{slug}/chat/active"] = "Chat",
         ["GET /api/projects/{slug}/chat/model"] = "Chat",
@@ -384,7 +378,7 @@ public sealed class EndpointsRefactorTests : IClassFixture<EndpointsRefactorTest
             "Endpoints.Projects.cs",
             "Endpoints.Tickets.cs",
             "Endpoints.Labels.cs",
-            "Endpoints.Members.cs",
+            "Endpoints.Mentions.cs",
             "Endpoints.Browse.cs",
             "Endpoints.Skills.cs",
             "Endpoints.Runs.cs",

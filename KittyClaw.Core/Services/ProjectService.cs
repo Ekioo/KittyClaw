@@ -497,6 +497,16 @@ public partial class ProjectService
                 command.CommandText = "ALTER TABLE Tickets ADD COLUMN ColumnVisit INTEGER NOT NULL DEFAULT 0";
                 command.ExecuteNonQuery();
             }
+            // Legacy project members and ticket assignment are no longer part of the schema.
+            // SQLite retains the author strings in comments and activity entries.
+            command.CommandText = "DROP TABLE IF EXISTS Members";
+            command.ExecuteNonQuery();
+            command.CommandText = "SELECT COUNT(*) FROM pragma_table_info('Tickets') WHERE name = 'AssignedTo'";
+            if (Convert.ToInt32(command.ExecuteScalar()) != 0)
+            {
+                command.CommandText = "ALTER TABLE Tickets DROP COLUMN AssignedTo";
+                command.ExecuteNonQuery();
+            }
             command.CommandText = """
                 CREATE TRIGGER IF NOT EXISTS ticket_column_visit
                 AFTER UPDATE OF ColumnId, PipelineId ON Tickets

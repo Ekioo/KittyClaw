@@ -65,8 +65,8 @@ public sealed class MinimalWorkflowServiceTests
         ColumnService Columns, ColumnProcessorService Processors) CreateServices(string root)
     {
         var projects = new ProjectService(root);
-        var members = new MemberService(projects);
-        var tickets = new TicketService(projects, members);
+
+        var tickets = new TicketService(projects);
         var columns = new ColumnService(projects);
         var processors = new ColumnProcessorService(projects, new ProjectSkillService(projects));
         return (new MinimalWorkflowService(root, new PipelineService(projects), columns, processors, tickets),

@@ -174,7 +174,6 @@ public sealed class ProjectUpdateReviewTests : IDisposable
         var ticket = await read.Tickets.SingleAsync(t => t.CreatedBy == "kittyclaw-update");
         Assert.Equal(column.Id, ticket.ColumnId);
         Assert.Equal("Owner review", ticket.Status);
-        Assert.Equal("owner", ticket.AssignedTo);
     }
 
     public void Dispose()

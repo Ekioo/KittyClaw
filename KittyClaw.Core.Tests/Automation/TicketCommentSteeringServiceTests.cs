@@ -13,7 +13,7 @@ public sealed class TicketCommentSteeringServiceTests
         using var temp = new TempDir();
         var projects = new ProjectService(temp.Path);
         var project = await projects.CreateProjectAsync("comment-steering");
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var ticket = await tickets.CreateTicketAsync(project.Slug, "Active work", "owner", "Todo");
         var runs = new AgentRunRegistry();
         var first = NewRun("first", project.Slug, ticket.Id);
@@ -38,7 +38,7 @@ public sealed class TicketCommentSteeringServiceTests
         using var temp = new TempDir();
         var projects = new ProjectService(temp.Path);
         var project = await projects.CreateProjectAsync("comment-loop-guard");
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var ticket = await tickets.CreateTicketAsync(project.Slug, "Active work", "owner", "Todo");
         var runs = new AgentRunRegistry();
         var run = NewRun("active", project.Slug, ticket.Id);
@@ -56,7 +56,7 @@ public sealed class TicketCommentSteeringServiceTests
         using var temp = new TempDir();
         var projects = new ProjectService(temp.Path);
         var project = await projects.CreateProjectAsync("comment-scope");
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var ticket = await tickets.CreateTicketAsync(project.Slug, "Active work", "owner", "Todo");
         var runs = new AgentRunRegistry();
         var otherTicket = NewRun("other-ticket", project.Slug, ticket.Id + 1);

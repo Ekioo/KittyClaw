@@ -309,7 +309,7 @@ public sealed class JevProposalDecisionTests
             f.Columns = await new ColumnService(f.Projects).ListColumnsAsync(f.Slug);
             f.Source = f.Columns.Single(c => c.Name == "Backlog"); f.First = f.Columns.Single(c => c.Name == "Review"); f.Second = f.Columns.Single(c => c.Name == "Todo");
             f.Processors = new(f.Projects, new ProjectSkillService(f.Projects));
-            f.Tickets = new(f.Projects, new MemberService(f.Projects), f.Processors);
+            f.Tickets = new(f.Projects, f.Processors);
             f.Processor = await f.Processors.SaveAsync(f.Slug, f.Source.Id, "Qualifier", "Qualify work", null, true, 20, [], [], [],
                 routes: alternatives ? [new("review", f.First.Id)] : [], defaultTargetColumnId: alternatives ? f.Second.Id : f.First.Id,
                 jevObservationOnly: !postRun, jevPostRunObservation: postRun);

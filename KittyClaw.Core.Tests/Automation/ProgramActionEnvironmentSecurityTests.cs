@@ -28,15 +28,13 @@ public sealed class ProgramActionEnvironmentSecurityTests
     [Theory]
     [InlineData("ticketStatus", false)]
     [InlineData("ticketStatus", true)]
-    [InlineData("assignee", false)]
-    [InlineData("assignee", true)]
     [InlineData("outcome", false)]
     [InlineData("outcome", true)]
     [InlineData("summary", false)]
     [InlineData("summary", true)]
     public async Task Other_ticket_and_model_fields_remain_data(string field, bool python)
     {
-        var ticket = new Ticket { Title = "Synthetic", Status = Message, AssignedTo = Message };
+        var ticket = new Ticket { Title = "Synthetic", Status = Message };
         var model = new ColumnAgentResult(Message, [], Message);
         var observed = await ExportAsync(python, "{" + field + "}", ticket, model);
         Assert.True(observed.Result.Succeeded, observed.Result.Error);
@@ -116,7 +114,7 @@ public sealed class ProgramActionEnvironmentSecurityTests
             : new ExecuteProgramActionSpec { Program = OperatingSystem.IsWindows() ? "python" : "python3", Arguments = [script] };
         spec.Env["CUSTOMER_MESSAGE"] = template;
         spec.Env["FIXTURE_URL"] = sink.Urls.Single();
-        var executor = new ColumnActionExecutor(projects, new TicketService(projects, new MemberService(projects)),
+        var executor = new ColumnActionExecutor(projects, new TicketService(projects),
             NullLogger<ColumnActionExecutor>.Instance, vault);
         var result = await executor.ExecuteAsync(project.Slug, new ColumnProcessor { Name = "Exporter" },
             new ColumnExecution { Id = "synthetic-export" }, ticket,

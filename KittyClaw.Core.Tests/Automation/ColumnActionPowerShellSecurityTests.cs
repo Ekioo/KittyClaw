@@ -49,7 +49,6 @@ public sealed class ColumnActionPowerShellSecurityTests : IDisposable
     [Theory]
     [InlineData("{ticketTitle}")]
     [InlineData("{ticketStatus}")]
-    [InlineData("{assignee}")]
     [InlineData("{outcome}")]
     [InlineData("{summary}")]
     public async Task Untrusted_text_cannot_be_interpolated_into_inline_script_source(string placeholder)
@@ -77,7 +76,7 @@ public sealed class ColumnActionPowerShellSecurityTests : IDisposable
         {
             Script = """
                 foreach ($name in @('KITTYCLAW_TICKET_TITLE', 'KITTYCLAW_TICKET_STATUS',
-                    'KITTYCLAW_TICKET_ASSIGNEE', 'KITTYCLAW_ACTION_OUTCOME', 'KITTYCLAW_ACTION_SUMMARY')) {
+                    'KITTYCLAW_ACTION_OUTCOME', 'KITTYCLAW_ACTION_SUMMARY')) {
                     if ([Environment]::GetEnvironmentVariable($name) -cne $env:KITTYCLAW_AUDIT_EXPECTED) { exit 74 }
                 }
                 if ('{ticketId}' -ne '17') { exit 75 }
@@ -151,7 +150,7 @@ public sealed class ColumnActionPowerShellSecurityTests : IDisposable
     {
         var projects = new ProjectService(_temp.Path);
         var project = await projects.CreateProjectAsync("PowerShell argument audit");
-        return (new ColumnActionExecutor(projects, new TicketService(projects, new MemberService(projects)),
+        return (new ColumnActionExecutor(projects, new TicketService(projects),
             NullLogger<ColumnActionExecutor>.Instance), project.Slug);
     }
 
@@ -159,7 +158,7 @@ public sealed class ColumnActionPowerShellSecurityTests : IDisposable
         ExecutePowerShellActionSpec spec, string value) => executor.ExecuteAsync(slug,
         new ColumnProcessor { Id = 1, ColumnId = 1, Name = "Fixture" },
         new ColumnExecution { Id = "fixture", ProcessorId = 1, TicketId = 17 },
-        new Ticket { Id = 17, Title = value, Status = value, AssignedTo = value },
+        new Ticket { Id = 17, Title = value, Status = value },
         new ColumnProcessorAction("script", spec), new ColumnAgentResult(value, [], value), CancellationToken.None);
 
     public void Dispose() => _temp.Dispose();

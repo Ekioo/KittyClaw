@@ -20,21 +20,13 @@ KittyClaw can dispatch agents to a local model served by Ollama instead of Anthr
 4. Select a default model from the dropdown and click **Save**.
 5. Select a discovered model in a column processor or an ad-hoc conversation.
 
-## Assigning a member to use an Ollama model
+## Selecting an Ollama model
 
-Choose the member default model or the column processor model from project model discovery.
-
-## Member default model
-
-Each member (agent) can have a **DefaultModel** configured in the Project Settings page. When an automation action has `model: null`, the runtime resolves the agent's `DefaultModel` and uses it. This lets `{assignee}` actions dynamically pick the assignee's configured model.
+Choose the column processor model from project model discovery.
 
 ## How dispatch resolves the model
 
-At dispatch time, `ActionExecutor` resolves the model in this order:
-
-1. If the action has an explicit `model` → use it (override).
-2. If the action `model` is `null` → use the member's `DefaultModel`.
-3. If the member has no `DefaultModel` → fall back to the project's `LocalModelName`.
+At dispatch time, the column processor uses its configured model, or the project local model when none is set.
 
 Then it checks the effective model name (via `ModelRouting.Resolve`):
 
@@ -64,4 +56,4 @@ The Ollama Anthropic-compat layer does not support: token counting, prompt cachi
 
 ## Architecture note
 
-One Ollama endpoint (base URL) is configured per project. All members in that project that use an Ollama model share the same base URL. After HTTP startup, KittyClaw reads `{baseUrl}/api/tags` once per configured endpoint and shares the results between projects using the same address. `GET /api/projects/{slug}/ollama-models` returns the cached list. Use the discovery button in Project settings or pass `?refresh=true` to refresh it explicitly.
+One Ollama endpoint (base URL) is configured per project. All processors in that project that use an Ollama model share the same base URL. After HTTP startup, KittyClaw reads `{baseUrl}/api/tags` once per configured endpoint and shares the results between projects using the same address. `GET /api/projects/{slug}/ollama-models` returns the cached list. Use the discovery button in Project settings or pass `?refresh=true` to refresh it explicitly.

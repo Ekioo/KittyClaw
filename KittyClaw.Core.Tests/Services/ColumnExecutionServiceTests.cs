@@ -22,7 +22,7 @@ public sealed class ColumnExecutionServiceTests : IDisposable
         _projects = new ProjectService(_temp.Path);
         _pipelines = new PipelineService(_projects);
         _columns = new ColumnService(_projects);
-        _tickets = new TicketService(_projects, new MemberService(_projects));
+        _tickets = new TicketService(_projects);
         _skills = new ProjectSkillService(_projects);
         _processors = new ColumnProcessorService(_projects, _skills);
         _executions = new ColumnExecutionService(_projects, _tickets);
@@ -96,7 +96,6 @@ public sealed class ColumnExecutionServiceTests : IDisposable
         Assert.Equal(delivery.Id, moved!.PipelineId);
         Assert.Equal(accepted.Id, moved.ColumnId);
         Assert.Equal("Ready", moved.Status);
-        Assert.Equal("owner", moved.AssignedTo);
         Assert.Equal(ColumnExecutionStatus.Completed,
             Assert.Single(await _executions.ListAsync(project.Slug, ticket.Id)).Status);
     }

@@ -20,7 +20,6 @@ public sealed class McpTools(
     ProjectService projects,
     TicketService tickets,
     ColumnService columns,
-    MemberService members,
     BoardUpdateNotifier notifier,
     BoardFocusService boardFocus)
 {
@@ -68,7 +67,6 @@ public sealed class McpTools(
     public async Task<PageResult<TicketSummary>> ListTickets(
         [Description("Project slug (see list_projects).")] string project,
         [Description("Optional column/status filter, e.g. Backlog, Todo, InProgress, Review, Done.")] string? status = null,
-        [Description("Optional assignee filter: a member slug (see board_overview).")] string? assignee = null,
         [Description("Optional title/description search.")] string? search = null,
         [Description("Optional priority filter.")] TicketPriority? priority = null,
         [Description("Optional creator filter.")] string? createdBy = null,
@@ -77,7 +75,7 @@ public sealed class McpTools(
         [Description("Entries per page, 1-100. Defaults to 20.")] int pageSize = 20)
     {
         await RequireProjectAsync(project);
-        try { return await tickets.ListTicketsPageAsync(project, new(page, pageSize), status, priority, assignee, createdBy, search, parentId); }
+        try { return await tickets.ListTicketsPageAsync(project, new(page, pageSize), status, priority, createdBy, search, parentId); }
         catch (ArgumentOutOfRangeException ex) { throw new McpException(ex.Message); }
     }
 
@@ -107,7 +105,6 @@ public sealed class McpTools(
         [Description("Ticket description (Markdown).")] string? description = null,
         [Description("Target column/status. Defaults to Backlog.")] string? status = null,
         [Description("Priority: Idea, NiceToHave, Required or Critical. Defaults to NiceToHave.")] TicketPriority? priority = null,
-        [Description("Optional assignee: a member slug (see board_overview).")] string? assignee = null,
         [Description("Author recorded as the ticket creator. Defaults to 'owner'.")] string? author = null,
         [Description("Optional parent ticket id.")] int? parentId = null,
         [Description("Optional pipeline id from list_pipelines.")] int? pipelineId = null,
@@ -122,7 +119,7 @@ public sealed class McpTools(
             var ticket = await tickets.CreateTicketAsync(
                 project, title, description ?? "", author ?? "owner",
                 status ?? "Backlog", priority: priority ?? TicketPriority.NiceToHave,
-                assignedTo: assignee, parentId: parentId, pipelineId: pipelineId,
+                parentId: parentId, pipelineId: pipelineId,
                 columnId: columnId, blocksParent: blocksParent, labelIds: labelIds);
             notifier.NotifyProjectUpdated(project);
             if (focus) boardFocus.Request(project, ticket);
@@ -184,18 +181,17 @@ public sealed class McpTools(
     }
 
     [McpServerTool(Name = "board_overview", ReadOnly = true, Idempotent = true)]
-    [Description("Overview of a project's board: its columns (statuses, in order) and its members (valid assignees/authors).")]
+    [Description("Overview of a project's board: its columns (statuses, in order).")]
     public async Task<BoardOverview> GetBoardOverview(
         [Description("Project slug.")] string project)
     {
         var proj = await RequireProjectAsync(project);
         return new BoardOverview(
             proj.Slug, proj.Name,
-            await columns.ListColumnsAsync(project),
-            await members.ListMembersAsync(project));
+            await columns.ListColumnsAsync(project));
     }
 
-    public sealed record BoardOverview(string Slug, string Name, List<BoardColumn> Columns, List<Member> Members);
+    public sealed record BoardOverview(string Slug, string Name, List<BoardColumn> Columns);
 
     /// <summary>
     /// The REST endpoints tolerate unknown slugs (GetProjectDb silently creates an empty db);

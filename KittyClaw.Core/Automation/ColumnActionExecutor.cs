@@ -151,7 +151,6 @@ public sealed class ColumnActionExecutor(
             string.IsNullOrWhiteSpace(spec.CreatedBy) ? processor.Name : spec.CreatedBy,
             spec.Status,
             priority: priority,
-            assignedTo: string.IsNullOrWhiteSpace(spec.AssignedTo) ? null : spec.AssignedTo,
             parentId: spec.ParentId,
             pipelineId: currentTicket.PipelineId);
         if (spec.Labels.Count > 0)
@@ -238,7 +237,6 @@ public sealed class ColumnActionExecutor(
         {
             ("{ticketTitle}", "KITTYCLAW_TICKET_TITLE", ticket.Title),
             ("{ticketStatus}", "KITTYCLAW_TICKET_STATUS", ticket.Status),
-            ("{assignee}", "KITTYCLAW_TICKET_ASSIGNEE", ticket.AssignedTo ?? ""),
             ("{outcome}", "KITTYCLAW_ACTION_OUTCOME", agentResult?.Outcome ?? ""),
             ("{summary}", "KITTYCLAW_ACTION_SUMMARY", agentResult?.Summary ?? ""),
         };
@@ -324,7 +322,6 @@ public sealed class ColumnActionExecutor(
         start.Environment["KITTYCLAW_TICKET_ID"] = ticket.Id.ToString();
         start.Environment["KITTYCLAW_TICKET_TITLE"] = ticket.Title;
         start.Environment["KITTYCLAW_TICKET_STATUS"] = ticket.Status;
-        start.Environment["KITTYCLAW_TICKET_ASSIGNEE"] = ticket.AssignedTo ?? "";
         start.Environment["KITTYCLAW_ACTION_OUTCOME"] = agentResult?.Outcome ?? "";
         start.Environment["KITTYCLAW_ACTION_SUMMARY"] = agentResult?.Summary ?? "";
         var result = await ProcessRunner.RunAsync(start, TimeSpan.FromSeconds(spec.TimeoutSeconds),
@@ -373,7 +370,6 @@ public sealed class ColumnActionExecutor(
         .Replace("{ticketId}", ticket.Id == 0 ? "" : ticket.Id.ToString())
         .Replace("{ticketTitle}", ticket.Title)
         .Replace("{ticketStatus}", ticket.Status)
-        .Replace("{assignee}", ticket.AssignedTo ?? "")
         .Replace("{slug}", projectSlug)
         .Replace("{outcome}", result?.Outcome ?? "")
         .Replace("{summary}", result?.Summary ?? "");

@@ -12,7 +12,7 @@ public sealed class FirstTicketDraftServiceTests
         using var tmp = new TempDir();
         var projects = new ProjectService(tmp.Path);
         var project = await projects.CreateProjectAsync("first-ticket");
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var service = new FirstTicketDraftService(tmp.Path, tickets);
         var intake = new RepositoryIntakeState("journey-42", Path.Combine(tmp.Path, "repo"), "Ship a useful search", DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, true, null);
 
@@ -37,7 +37,7 @@ public sealed class FirstTicketDraftServiceTests
     {
         using var tmp = new TempDir();
         var projects = new ProjectService(tmp.Path);
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var service = new FirstTicketDraftService(tmp.Path, tickets);
         var invalid = new RepositoryIntakeState("journey-bad", tmp.Path, "Goal", DateTimeOffset.UtcNow, null, false, "failed");
 

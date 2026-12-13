@@ -102,19 +102,6 @@
     gap: 0.4rem;
     margin-top: 0.25rem;
 }
-.assignee-badge {
-    display: inline-block;
-    padding: 0.1rem 0.45rem;
-    border-radius: 999px;
-    font-size: 0.68rem;
-    font-weight: 600;
-    background: color-mix(in srgb, var(--accent) 15%, transparent);
-    color: var(--accent);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    max-width: 90px;
-}
 .schedule-badge {
     display: inline-block;
     padding: 0.1rem 0.45rem;

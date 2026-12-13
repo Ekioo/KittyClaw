@@ -103,7 +103,6 @@ select:focus-visible,
 }
 .ticket-properties-row > .ticket-column-row,
 .ticket-properties-row > .ticket-labels-row,
-.ticket-properties-row > .ticket-assignee-row,
 .ticket-properties-row > .ticket-schedule-row {
     padding: 0;
     border-bottom: none;
@@ -118,7 +117,6 @@ select:focus-visible,
 }
 .ticket-properties-row .ticket-column-badge,
 .ticket-properties-row .label-removable,
-.ticket-properties-row .ticket-assignee-row > .assignee-pill,
 .ticket-properties-row .label-autocomplete-input,
 .ticket-properties-row .schedule-add-btn {
     box-sizing: border-box;
@@ -145,16 +143,7 @@ select:focus-visible,
     border-color: var(--border-strong);
     color: var(--text);
 }
-.ticket-properties-row .ticket-assignee-row > .assignee-pill {
-    background: var(--surface2);
-    color: var(--text);
-}
 .ticket-properties-row .label-removable,
-.ticket-properties-row .ticket-assignee-row > .assignee-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-}
 .ticket-properties-row .label-remove-btn {
     position: static;
     transform: none;
@@ -173,9 +162,6 @@ select:focus-visible,
     border-color: color-mix(in srgb, var(--lc, var(--accent-info)) 45%, var(--border));
     color: var(--text);
     text-shadow: none;
-}
-.ticket-properties-row .assignee-pill .label-remove-btn {
-    color: inherit;
 }
 .ticket-column-row {
     display: flex;
@@ -723,14 +709,6 @@ select:focus-visible,
 .worktree-state--neutral { color: var(--text-muted); background: var(--surface3); }
 .worktree-action { grid-column: 1 / -1; justify-self: start; padding: .3rem .7rem; }
 @media (max-width: 760px) { .worktree-summary, .worktree-phase { grid-template-columns: 1fr; } }
-.ticket-assignee-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.4rem;
-    padding: 0.5rem 1.25rem;
-    border-bottom: 1px solid var(--border);
-}
 .section-label-sm {
     font-size: 0.78rem;
     color: var(--text-muted);
@@ -777,35 +755,6 @@ select:focus-visible,
     color: #eab308;
     border-color: #eab308;
 }
-.assignee-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.25rem;
-    padding: 0.15rem 0.6rem;
-    border-radius: 999px;
-    font-size: 0.78rem;
-    font-weight: 600;
-    background: color-mix(in srgb, var(--accent) 15%, transparent);
-    color: var(--accent);
-    border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
-    position: relative;
-    padding-right: 1.3rem;
-}
-.assignee-pill .label-remove-btn {
-    color: var(--accent);
-}
-.assignee-select {
-    background: var(--surface2);
-    border: 1px solid var(--border-strong);
-    color: var(--text);
-    padding: 0.35rem 0.5rem;
-    border-radius: 6px;
-    font-size: 0.85rem;
-    width: 100%;
-}
-.assignee-picker-wrapper {
-    margin-top: 0.25rem;
-}
 .label-removable {
     position: relative;
     padding-right: 1.3rem;
@@ -825,8 +774,7 @@ select:focus-visible,
     opacity: 0;
     transition: opacity 0.15s;
 }
-.label-removable:hover .label-remove-btn,
-.assignee-pill:hover .label-remove-btn { opacity: 0.75; }
+.label-removable:hover .label-remove-btn { opacity: 0.75; }
 .label-remove-btn:hover { opacity: 1; }
 
 /* Label autocomplete */
@@ -1307,13 +1255,6 @@ select:focus-visible,
     background: var(--surface3);
 }
 
-/* Member slug hint */
-.member-slug-hint {
-    font-size: 0.78em;
-    color: var(--text-muted);
-    margin-left: 0.35rem;
-    font-family: monospace;
-}
 
 /* Priority dots */
 .priority-dot {

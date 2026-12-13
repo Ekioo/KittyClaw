@@ -240,7 +240,7 @@ public class AgentRunnerMockIntegrationTests
         await projects.UpdateProjectAsync(project.Slug, repository);
         await projects.UpdateProjectAsync(project.Slug, null,
             worktreesEnabled: true, integrationBranch: "integration");
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var worktrees = new TicketWorktreeService(projects, tickets);
         var queue = new WorktreeMergeQueueService(projects, worktrees);
         var router = new DurableWriteRouter(projects, worktrees, queue);

@@ -688,7 +688,6 @@ public sealed partial class ColumnExecutionService(ProjectService projects, Tick
             ?? throw new InvalidOperationException($"Le ticket #{row.TicketId} n’existe plus.");
         var oldStatus = ticket.Status;
         var source = await db.BoardColumns.FindAsync(processor.ColumnId);
-        ColumnAssignmentPolicy.Apply(ticket, source, target);
         ticket.PipelineId = target.PipelineId;
         ticket.ColumnId = target.Id;
         ticket.Status = target.Name;
@@ -844,12 +843,9 @@ public sealed partial class ColumnExecutionService(ProjectService projects, Tick
             successTransaction = await db.Database.BeginTransactionAsync();
             var expectedUpdatedAt = ticket.UpdatedAt;
             var completedAt = DateTime.UtcNow;
-            ColumnAssignmentPolicy.Apply(ticket, source, target);
             var updated = await db.Tickets
                 .Where(item => item.Id == ticket.Id && item.UpdatedAt == expectedUpdatedAt)
                 .ExecuteUpdateAsync(setters => setters
-                    .SetProperty(item => item.AssignedTo,
-                        ticket.AssignedTo)
                     .SetProperty(item => item.PipelineId, target.PipelineId)
                     .SetProperty(item => item.ColumnId, target.Id)
                     .SetProperty(item => item.Status, target.Name)
@@ -891,7 +887,6 @@ public sealed partial class ColumnExecutionService(ProjectService projects, Tick
                 await db.SaveChangesAsync();
                 return;
             }
-            ColumnAssignmentPolicy.Apply(ticket, source, target);
             ticket.PipelineId = target.PipelineId;
             ticket.ColumnId = target.Id;
             ticket.Status = target.Name;
@@ -1107,7 +1102,6 @@ public sealed partial class ColumnExecutionService(ProjectService projects, Tick
             {
                 var oldStatus = ticket.Status;
                 var source = await db.BoardColumns.FindAsync(processor.ColumnId);
-                ColumnAssignmentPolicy.Apply(ticket, source, target);
                 ticket.PipelineId = target.PipelineId;
                 ticket.ColumnId = target.Id;
                 ticket.Status = target.Name;

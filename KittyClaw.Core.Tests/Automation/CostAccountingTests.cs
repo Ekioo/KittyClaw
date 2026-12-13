@@ -127,7 +127,7 @@ public sealed class CostAccountingTests
         using var temp = new TempDir();
         var projects = new ProjectService(temp.Path);
         var project = await projects.CreateProjectAsync("Accounting revisions");
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var workspace = projects.ResolveWorkspacePath(project);
         var tracker = new CostTracker();
         var now = DateTime.UtcNow;

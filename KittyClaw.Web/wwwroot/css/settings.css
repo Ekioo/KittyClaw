@@ -119,18 +119,7 @@
 .provider-readiness-card a:hover { text-decoration: underline; }
 .provider-readiness-note { color: var(--muted, #8a99b0); font-size: 0.78rem; margin: 0.9rem 0 0; }
 .settings-warning { background: #f59e4222; color: #f59e42; padding: 0.6rem; border-radius: 4px; }
-.settings-members { width: 100%; border-collapse: collapse; }
-.settings-members th, .settings-members td {
-    text-align: left; padding: 0.5rem; border-bottom: 1px solid var(--border, #333);
-}
-.settings-members select {
-    background: #11141b;
-    color: #c8d0e0;
-    border: 1px solid var(--border, #333);
-    padding: 0.3rem 0.4rem;
-    border-radius: 4px;
-}
-/* Unified list layout for settings subsections (members, columns, labels) */
+/* Unified list layout for settings subsections (columns, labels) */
 .settings-list { width: 100%; border-collapse: collapse; }
 .settings-list th, .settings-list td {
     text-align: left; padding: 0.5rem; border-bottom: 1px solid var(--border, #333);

@@ -18,7 +18,6 @@ public sealed class McpToolsTests : IDisposable
 {
     private readonly TempDir _dir = new();
     private readonly ProjectService _projects;
-    private readonly MemberService _members;
     private readonly ColumnService _columns;
     private readonly TicketService _tickets;
     private readonly BoardUpdateNotifier _notifier = new();
@@ -27,10 +26,10 @@ public sealed class McpToolsTests : IDisposable
     public McpToolsTests()
     {
         _projects = new ProjectService(_dir.Path);
-        _members = new MemberService(_projects);
+
         _columns = new ColumnService(_projects);
-        _tickets = new TicketService(_projects, _members);
-        _tools = new McpTools(_projects, _tickets, _columns, _members, _notifier, new BoardFocusService());
+        _tickets = new TicketService(_projects);
+        _tools = new McpTools(_projects, _tickets, _columns, _notifier, new BoardFocusService());
     }
 
     public void Dispose() => _dir.Dispose();
@@ -51,19 +50,15 @@ public sealed class McpToolsTests : IDisposable
     }
 
     [Fact]
-    public async Task ListTickets_FiltersByStatusAndAssignee()
+    public async Task ListTickets_FiltersByStatus()
     {
         var slug = await CreateProjectAsync();
-        var member = await _members.CreateMemberAsync(slug, "Programmer");
-        await _tickets.CreateTicketAsync(slug, "In todo, assigned", status: "Todo", assignedTo: member.Slug);
+        await _tickets.CreateTicketAsync(slug, "In todo, assigned", status: "Todo");
         await _tickets.CreateTicketAsync(slug, "In todo, unassigned", status: "Todo");
         await _tickets.CreateTicketAsync(slug, "In backlog", status: "Backlog");
 
         Assert.Equal(3, (await _tools.ListTickets(slug)).Items.Count);
         Assert.Equal(2, (await _tools.ListTickets(slug, status: "Todo")).Items.Count);
-        var assigned = await _tools.ListTickets(slug, status: "Todo", assignee: member.Slug);
-        var single = Assert.Single(assigned.Items);
-        Assert.Equal("In todo, assigned", single.Title);
     }
 
     [Fact]
@@ -94,7 +89,7 @@ public sealed class McpToolsTests : IDisposable
     }
 
     [Fact]
-    public async Task BoardOverview_ReturnsColumnsAndSeededOwnerMember()
+    public async Task BoardOverview_ReturnsColumns()
     {
         var slug = await CreateProjectAsync();
 
@@ -102,7 +97,6 @@ public sealed class McpToolsTests : IDisposable
 
         Assert.Equal(slug, overview.Slug);
         Assert.Contains(overview.Columns, c => c.Name == "Todo");
-        Assert.Contains(overview.Members, m => m.Slug == "owner");
     }
 
     // ── Unknown-project guard ────────────────────────────────────────────────
@@ -148,15 +142,13 @@ public sealed class McpToolsTests : IDisposable
     public async Task CreateTicket_HonorsExplicitFields()
     {
         var slug = await CreateProjectAsync();
-        var member = await _members.CreateMemberAsync(slug, "Programmer");
 
         var ticket = await _tools.CreateTicket(
             slug, "Groomed", "Details", status: "Todo",
-            priority: TicketPriority.Required, assignee: member.Slug, author: "lain");
+            priority: TicketPriority.Required, author: "lain");
 
         Assert.Equal("Todo", ticket.Status);
         Assert.Equal(TicketPriority.Required, ticket.Priority);
-        Assert.Equal(member.Slug, ticket.AssignedTo);
         Assert.Equal("lain", ticket.CreatedBy);
     }
 

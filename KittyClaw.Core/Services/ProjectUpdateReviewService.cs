@@ -82,7 +82,6 @@ public sealed class ProjectUpdateReviewService(ProjectService projects)
             Title = $"Review KittyClaw {current}: project improvement proposals",
             CreatedBy = manual ? "owner" : "kittyclaw-update", PipelineId = column.PipelineId,
             ColumnId = column.Id, Status = column.Name, SortOrder = order + 1,
-            AssignedTo = column.Role == ColumnRole.OwnerAction ? ColumnAssignmentPolicy.OwnerSlug : null,
             AcceptanceCriteria = [new(Guid.NewGuid().ToString("N"),
                 "Document relevant release-based improvement proposals with project evidence, or explain why no adaptation is useful; submit for owner approval without implementing changes.")],
             Description = $"""

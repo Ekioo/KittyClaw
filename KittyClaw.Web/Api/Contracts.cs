@@ -42,15 +42,15 @@ public record SaveColumnProcessorRequest(
 public record CreateTicketRequest(
     string Title, string CreatedBy, string Status, string Description = "",
     List<int>? LabelIds = null, TicketPriority Priority = TicketPriority.NiceToHave,
-    string? AssignedTo = null, int? ParentId = null, int? PipelineId = null,
+    int? ParentId = null, int? PipelineId = null,
     int? ColumnId = null, bool BlocksParent = true, bool Focus = false);
 // The root PATCH applies every provided field — Status included — in ONE atomic write,
 // through the same semantics as the dedicated /status endpoint (column validation,
 // Scheduled cleanup, activity, engine signal after commit). This is the hand-off
-// primitive: {"status":"Todo","assignedTo":"programmer"} can never be observed
+// primitive: {"status":"Todo"} can never be observed
 // half-applied by the automation engine. ExpectedStatus is optimistic concurrency:
 // when set, the update only applies while the ticket is still in that status (else 409).
-public record UpdateTicketRequest(string Author, string? Title = null, string? Description = null, TicketPriority? Priority = null, string? AssignedTo = null, List<int>? LabelIds = null, string? Status = null, string? ExpectedStatus = null, int? PipelineId = null, int? ColumnId = null, bool? BlocksParent = null, bool Focus = false);
+public record UpdateTicketRequest(string Author, string? Title = null, string? Description = null, TicketPriority? Priority = null, List<int>? LabelIds = null, string? Status = null, string? ExpectedStatus = null, int? PipelineId = null, int? ColumnId = null, bool? BlocksParent = null, bool Focus = false);
 public record MoveTicketRequest(string Status, string Author, bool Focus = false);
 public record TransferTicketRequest(string TargetProject, string Actor, bool Focus = false);
 public record ScheduleTicketRequest(DateTime FireAt, string Author, string? TargetStatus = "Todo", bool Focus = false);
@@ -72,8 +72,6 @@ public record UpdateColumnRequest(string? Name = null, string? Color = null, Col
     string? UserGuidance = null, int? MaxTickets = null, bool? CapacityBlocking = null, bool? RequireAcceptanceCriteria = null, bool? RequireValidatedAcceptanceCriteria = null);
 public record ReorderColumnRequest(int ColumnId, int Index);
 public record TicketFocusResponse(int TicketId, int PipelineId, int? ColumnId, string Url);
-public record CreateMemberRequest(string Name);
-public record UpdateMemberRequest(string? Name = null, string? DefaultModel = null);
 public record SetParentRequest(int ParentId, bool Focus = false);
 public record UpdateProjectRequest(
     string? WorkspacePath = null,

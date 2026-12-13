@@ -386,7 +386,7 @@ public sealed class PipelineImportServiceTests : IDisposable
             {
                 new { id = "script", action = new Dictionary<string, object?> { ["type"] = "executePowerShell", ["script"] = "Write-Output safe" }, onFailure = (string?)null },
                 new { id = "request", action = new Dictionary<string, object?> { ["type"] = "httpRequest", ["method"] = "POST", ["url"] = "https://example.invalid/hook" }, onFailure = (string?)null },
-                new { id = "agent", action = new Dictionary<string, object?> { ["type"] = "createTicket", ["title"] = "Follow-up", ["assignedTo"] = "missing-agent" }, onFailure = (string?)null },
+                new { id = "agent", action = new Dictionary<string, object?> { ["type"] = "createTicket", ["title"] = "Follow-up", }, onFailure = (string?)null },
             }
             : [];
         var pipeline = JsonSerializer.SerializeToUtf8Bytes(new

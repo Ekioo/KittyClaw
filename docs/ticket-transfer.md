@@ -36,7 +36,6 @@ Before writing either database, KittyClaw rejects the transfer when:
 - the target project does not exist or is the source project;
 - a ticket, comment, or activity identifier would collide in the target;
 - a required status or scheduled target column is missing;
-- an assignee is not available in the target;
 - labels cannot be mapped by name without ambiguity;
 - the selected ticket has a parent outside the transferred tree (transfer the parent instead).
 - a dependency crosses the transferred tree boundary in either direction, including a

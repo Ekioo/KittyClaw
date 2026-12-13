@@ -16,7 +16,7 @@ public sealed class ColumnScheduledTaskEngineTests
         using var temp = new TempDir();
         var projects = new ProjectService(temp.Path);
         var project = await projects.CreateProjectAsync("Scheduled chain");
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var column = (await new ColumnService(projects).ListColumnsAsync(project.Slug))[0];
         var schedules = new ColumnScheduledTaskService(projects);
         var actions = new ColumnActionExecutor(projects, tickets, NullLogger<ColumnActionExecutor>.Instance);

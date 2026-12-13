@@ -19,6 +19,14 @@ public static partial class Endpoints
             return targets is null ? Results.NotFound() : Results.Ok(targets);
         }).WithTags("Chat");
 
+        api.MapGet("/projects/{slug}/chat/archives", async (string slug, ProjectService ps, ChatService cs) =>
+        {
+            if (await ps.GetProjectAsync(slug) is null) return Results.NotFound();
+            return Results.Ok(await cs.ListArchivesAsync(slug));
+        })
+            .WithTags("Chat")
+            .WithSummary("List read-only conversations from retired project members. Read their messages with GET /chat/messages?target=...");
+
         api.MapGet("/projects/{slug}/chat/messages", async (string slug, string target, ChatService cs,
             int pageSize = 5, int? beforeId = null) =>
         {
@@ -48,6 +56,8 @@ public static partial class Endpoints
 
         api.MapDelete("/projects/{slug}/chat/session", async (string slug, string target, ProjectService ps, ChatService cs, SessionRegistry sessions) =>
         {
+            if (target != "owner-chat" && !target.StartsWith("owner-chat#ticket-", StringComparison.Ordinal))
+                return Results.BadRequest(new { error = "invalid_target" });
             var project = await ps.GetProjectAsync(slug);
             if (project is null) return Results.NotFound();
             var workspacePath = ps.ResolveWorkspacePath(project);
@@ -61,7 +71,7 @@ public static partial class Endpoints
             return Results.NoContent();
         }).WithTags("Chat");
 
-        api.MapPost("/projects/{slug}/chat/start", async (string slug, ChatStartRequest req, ProjectService ps, MemberService ms, ChatService cs, TicketService ts, AgentRunner runner, SessionRegistry sessions, AgentRunRegistry runReg, HttpContext http) =>
+        api.MapPost("/projects/{slug}/chat/start", async (string slug, ChatStartRequest req, ProjectService ps, ChatService cs, TicketService ts, AgentRunner runner, SessionRegistry sessions, AgentRunRegistry runReg, HttpContext http) =>
         {
             if (string.Equals(Environment.GetEnvironmentVariable("KITTYCLAW_ENABLE_QA_ENDPOINTS"), "1", StringComparison.Ordinal)
                 && QaFailNextChatStarts.TryRemove(slug, out _))
@@ -133,6 +143,8 @@ public static partial class Endpoints
             // claude session is also per-ticket (session key "chat:{agent}:{ticketId}").
             var (baseAgent, parsedTicketId) = ParseChatTarget(target);
             var effectiveTicketId = req.TicketId ?? parsedTicketId;
+            if (baseAgent != "owner-chat" || (target != "owner-chat" && parsedTicketId is null))
+                return Results.BadRequest(new { error = "invalid_target", reason = "Only direct KittyClaw chat is available." });
 
             // baseAgent is composed into filesystem paths (.agents/{baseAgent}/SKILL.md) and
             // session keys — reject anything that isn't a plain slug before touching disk.
@@ -195,8 +207,6 @@ public static partial class Endpoints
                     tb.AppendLine();
                     tb.AppendLine($"- Status: `{ticket.Status}`");
                     tb.AppendLine($"- Priority: `{ticket.Priority}`");
-                    if (!string.IsNullOrWhiteSpace(ticket.AssignedTo))
-                        tb.AppendLine($"- Assigned to: `{ticket.AssignedTo}`");
                     if (ticket.ParentId is int pid)
                         tb.AppendLine($"- Parent ticket: #{pid}");
                     if (ticket.Labels.Count > 0)
@@ -227,7 +237,7 @@ public static partial class Endpoints
                 : req.Message;
 
             AgentRunContext ctx;
-            if (target == "owner-chat")
+            if (baseAgent == "owner-chat")
             {
                 var sb = new StringBuilder();
                 sb.AppendLine("# Context");
@@ -287,75 +297,6 @@ public static partial class Endpoints
                     ImagePaths = imagePaths,
                 };
             }
-            else
-            {
-                var member = (await ms.ListMembersAsync(slug)).FirstOrDefault(m => m.Slug == baseAgent);
-                var memberName = member?.Name ?? baseAgent;
-
-                var skillPath = Path.Combine(workspacePath, ".agents", baseAgent, "SKILL.md");
-                string? skillText;
-                try { skillText = await AgentContextFiles.ReadOptionalTextAsync(workspacePath, skillPath); }
-                catch (InvalidOperationException ex)
-                {
-                    return Results.BadRequest(new { error = "invalid_agent_context", reason = ex.Message });
-                }
-                var hasSkillFile = skillText is not null;
-
-                // Chat mode preamble overrides the automation-style instructions a SKILL.md
-                // typically carries (e.g. "the brief lives in ticket comments"). In a live
-                // chat the owner's request is in the user turn, not on the ticket — say so
-                // explicitly so the agent doesn't go fishing for missing comments.
-                var chatPreamble = new StringBuilder();
-                chatPreamble.AppendLine("# Interactive chat mode");
-                chatPreamble.AppendLine();
-                chatPreamble.AppendLine($"You are **{memberName}**, talking live with the owner through an in-app chat — NOT running an automation.");
-                chatPreamble.AppendLine();
-                chatPreamble.AppendLine("Rules for this mode:");
-                chatPreamble.AppendLine("- The owner's request is the **user message in this conversation**. Act on it directly.");
-                chatPreamble.AppendLine("- Do NOT ask the owner to post their request as a ticket comment — they are speaking to you here.");
-                chatPreamble.AppendLine("- Do NOT search ticket comments for instructions; treat the chat itself as the source of truth.");
-                chatPreamble.AppendLine("- Respond conversationally and concisely. Use tools (Bash, Edit, etc.) when the owner asks you to perform an action.");
-                if (ticketContext is not null)
-                    chatPreamble.AppendLine($"- The current ticket below is the topic of this thread. Modify it via the API (PATCH `/api/projects/{slug}/tickets/{effectiveTicketId}`) or other tools when asked.");
-                chatPreamble.AppendLine();
-
-                // The chat-mode preamble applies to every chat session (ticket-scoped or not).
-                // SKILL.md, when present, is appended after the preamble as background context
-                // about the agent's specialty — not as operational instructions.
-                var skillSection = "";
-                if (hasSkillFile)
-                {
-                    skillSection = "\n## Background — your specialty (from SKILL.md)\n\n" + skillText + "\n";
-                }
-                else
-                {
-                    skillSection = $"\nYou are {memberName}, an LLM member of project {project.Name}.\n";
-                }
-                var inlineContent = chatPreamble.ToString() + skillSection + (ticketContext is null ? "" : "\n" + ticketContext);
-
-                ctx = new AgentRunContext
-                {
-                    ProjectSlug = slug,
-                    WorkspacePath = workspacePath,
-                    AgentName = baseAgent,
-                    SkillFile = hasSkillFile ? $"{baseAgent}/SKILL.md" : "(inline)",
-                    InlineSkillContent = inlineContent,
-                    ExtraContext = turnPrompt,
-                    Target = dispatchTarget,
-                    MaxTurns = 20,
-                    ConcurrencyGroup = $"chat:{slug}:{target}",
-                    PresetRunId = runId,
-                    SessionScope = "chat",
-                    TicketId = effectiveTicketId,
-                    RetryOnResumeFailure = true,
-                    OnEventHook = ev => PersistChatEvent(cs, slug, target, ev),
-                    ChatTarget = target,
-                    PendingSteerMessages = pendingSteerMessages,
-                    ConversationHandoff = conversationHandoff,
-                    ImagePaths = imagePaths,
-                };
-            }
-
             _ = runner.RunAsync(ctx, CancellationToken.None);
             return Results.Ok(new { runId });
         }).WithTags("Chat");

@@ -42,7 +42,7 @@ native argument. Pass such data through the environment instead. A single dash a
 values with leading whitespace remain literal arguments.
 
 Inline `Script` is trusted executable source. It no longer substitutes `{ticketTitle}`,
-`{ticketStatus}`, `{assignee}`, `{outcome}` or `{summary}`; referencing one of these
+`{ticketStatus}`, `{outcome}` or `{summary}`; referencing one of these
 placeholders fails the action before launch with migration guidance. Encoding a script
 with `-EncodedCommand` does not prevent code injection during text substitution.
 `{ticketId}` and the registered project `{slug}` remain available.
@@ -55,7 +55,6 @@ environment entries:
 | --- | --- |
 | Ticket title | `KITTYCLAW_TICKET_TITLE` |
 | Ticket column/status name | `KITTYCLAW_TICKET_STATUS` |
-| Ticket assignee, or empty | `KITTYCLAW_TICKET_ASSIGNEE` |
 | Agent outcome, or empty | `KITTYCLAW_ACTION_OUTCOME` |
 | Agent summary, or empty | `KITTYCLAW_ACTION_SUMMARY` |
 

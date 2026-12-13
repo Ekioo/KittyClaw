@@ -9,8 +9,8 @@ public sealed class TicketLabelTests
     {
         var projects = new ProjectService(tmp.Path);
         var project = projects.CreateProjectAsync("label-test").GetAwaiter().GetResult();
-        var members = new MemberService(projects);
-        var tickets = new TicketService(projects, members);
+
+        var tickets = new TicketService(projects);
         var labels = new LabelService(projects);
         return (tickets, labels, project.Slug);
     }

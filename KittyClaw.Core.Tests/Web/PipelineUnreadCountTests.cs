@@ -48,9 +48,9 @@ public class PipelineUnreadCountTests
     {
         var tickets = new[]
         {
-            Make(1, "deploy service", pipelineId: 1, assignedTo: "alice", priority: TicketPriority.Critical),
-            Make(2, "deploy service", pipelineId: 1, assignedTo: "bob", priority: TicketPriority.Critical),
-            Make(3, "deploy service", pipelineId: 1, assignedTo: "alice", priority: TicketPriority.NiceToHave)
+            Make(1, "deploy service", pipelineId: 1, priority: TicketPriority.Critical),
+            Make(2, "deploy service", pipelineId: 1, priority: TicketPriority.Critical),
+            Make(3, "deploy service", pipelineId: 1, priority: TicketPriority.NiceToHave)
         };
         string PriorityLabel(TicketPriority priority) =>
             priority == TicketPriority.Critical ? "Critique" : "Souhaitable";
@@ -92,9 +92,8 @@ public class PipelineUnreadCountTests
         string title,
         int pipelineId,
         int? parentId = null,
-        string? assignedTo = null,
         TicketPriority priority = TicketPriority.NiceToHave) =>
-        new(id, title, "", "Todo", priority, 0, assignedTo, "owner",
+        new(id, title, "", "Todo", priority, 0, "owner",
             Baseline, Baseline.AddHours(1), [], 0, null, parentId, [])
         {
             PipelineId = pipelineId

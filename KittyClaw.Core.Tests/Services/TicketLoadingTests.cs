@@ -14,7 +14,7 @@ public sealed class TicketLoadingTests(ITestOutputHelper output)
         using var temp = new TempDir();
         var projects = new ProjectService(temp.Path);
         var project = await projects.CreateProjectAsync("Ticket loading");
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var labels = new LabelService(projects);
         var labelIds = new List<int>();
         for (var i = 0; i < 8; i++)

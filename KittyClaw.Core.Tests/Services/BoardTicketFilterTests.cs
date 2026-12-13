@@ -6,11 +6,11 @@ namespace KittyClaw.Core.Tests.Services;
 public class BoardTicketFilterTests
 {
     private static TicketSummary Make(int id, string title, string description = "",
-        string? assignedTo = null, string createdBy = "owner",
+        string createdBy = "owner",
         TicketPriority priority = TicketPriority.NiceToHave,
         DateTime? updatedAt = null,
         List<Label>? labels = null) =>
-        new(id, title, description, "Todo", priority, 0, assignedTo, createdBy,
+        new(id, title, description, "Todo", priority, 0, createdBy,
             DateTime.UtcNow, updatedAt ?? DateTime.UtcNow, labels ?? [], 0, null, null, []);
 
     [Fact]
@@ -38,23 +38,7 @@ public class BoardTicketFilterTests
         Assert.Empty(result);
     }
 
-    [Fact]
-    public void AtToken_FiltersByAssignee()
-    {
-        var tickets = new[] { Make(1, "a", assignedTo: "alice"), Make(2, "b", assignedTo: "bob") };
-        var result = BoardTicketFilter.Apply(tickets, "@ali").ToList();
-        Assert.Single(result);
-        Assert.Equal(1, result[0].Id);
-    }
 
-    [Fact]
-    public void AtToken_UnassignedTickets_Excluded()
-    {
-        var tickets = new[] { Make(1, "a", assignedTo: null), Make(2, "b", assignedTo: "bob") };
-        var result = BoardTicketFilter.Apply(tickets, "@bob").ToList();
-        Assert.Single(result);
-        Assert.Equal(2, result[0].Id);
-    }
 
     [Fact]
     public void ByToken_FiltersByCreator()
@@ -148,17 +132,4 @@ public class BoardTicketFilterTests
         Assert.Equal(1, result[0].Id);
     }
 
-    [Fact]
-    public void MultipleTokens_AreANDed()
-    {
-        var tickets = new[]
-        {
-            Make(1, "deploy alpha", assignedTo: "alice"),
-            Make(2, "deploy beta", assignedTo: "bob"),
-            Make(3, "refactor", assignedTo: "alice")
-        };
-        var result = BoardTicketFilter.Apply(tickets, "deploy @alice").ToList();
-        Assert.Single(result);
-        Assert.Equal(1, result[0].Id);
-    }
 }

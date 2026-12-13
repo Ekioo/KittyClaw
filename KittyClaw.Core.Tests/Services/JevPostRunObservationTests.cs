@@ -21,7 +21,7 @@ public sealed class JevPostRunObservationTests
         var processor = await processors.SaveAsync(project.Slug, source.Id, "Worker", "Implement and review", null,
             true, 20, [], [], [], defaultTargetColumnId: target.Id, jevPostRunObservation: true);
         Assert.True((await processors.GetAsync(project.Slug, source.Id))!.JevPostRunObservation);
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var ticket = await tickets.CreateTicketAsync(project.Slug, "Completed work", status: target.Name,
             pipelineId: target.PipelineId, columnId: target.Id);
         var execution = new ColumnExecution { Id = "run-one", RunId = "run-one", TicketId = ticket.Id,

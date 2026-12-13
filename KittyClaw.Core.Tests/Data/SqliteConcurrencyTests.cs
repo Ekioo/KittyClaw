@@ -54,8 +54,8 @@ public class SqliteConcurrencyTests
         using var tmp = new TempDir();
         var projects = new ProjectService(tmp.Path);
         var project = await projects.CreateProjectAsync("sqlite-concurrency-test");
-        var members = new MemberService(projects);
-        var tickets = new TicketService(projects, members);
+
+        var tickets = new TicketService(projects);
         var ticket = await tickets.CreateTicketAsync(project.Slug, "Contended ticket", status: "Todo");
 
         // Each call opens its own connection: without busy_timeout + WAL, concurrent

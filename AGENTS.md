@@ -1,6 +1,6 @@
 # KittyClaw — Agent guide
 
-A Blazor Server + .NET 10 kanban that orchestrates agentic projects. Each project can have LLM members; column processors and scheduled tasks dispatch work through Claude Code, Grok Build, OpenAI Codex, Mistral Vibe, or a local Ollama model.
+A Blazor Server + .NET 10 kanban that orchestrates agentic projects. Column processors and scheduled tasks dispatch work through Claude Code, Grok Build, OpenAI Codex, Mistral Vibe, or a local Ollama model.
 
 ## Run
 
@@ -52,7 +52,7 @@ tools/                     Repo helpers (publish-stable.ps1, …).
 ## Project template embedding
 
 Files under `ProjectTemplate/` are the source of truth for new-project initialization:
-- `ProjectTemplate/Agents/preamble.md`, `memory-consolidation.md`, and `agent-budget.json` are embedded with `LogicalName` `KittyClaw.Core.AgentsTemplate/…` and written to `<workspace>/.agents/` on Initialize. The source folder is `Agents/` (no leading dot) so the repo's `.agents` gitignore doesn't hide template files; only the destination at runtime is `.agents/`. No fixed roles, role memory stubs, or agent members are seeded. Existing project roles, skills, memories, members and workflows are preserved. Processors use configured project skills and `.agents/processors/column-<id>/memory/MEMORY.md`.
+- `ProjectTemplate/Agents/preamble.md`, `memory-consolidation.md`, and `agent-budget.json` are embedded with `LogicalName` `KittyClaw.Core.AgentsTemplate/…` and written to `<workspace>/.agents/` on Initialize. The source folder is `Agents/` (no leading dot) so the repo's `.agents` gitignore doesn't hide template files; only the destination at runtime is `.agents/`. No fixed roles or role memory stubs are seeded. Existing project roles, skills, memories and workflows are preserved. Processors use configured project skills and `.agents/processors/column-<id>/memory/MEMORY.md`.
 - Everything else under `ProjectTemplate/` (notably `AGENTS.md` and its `CLAUDE.md` compatibility import) is embedded with `LogicalName` `KittyClaw.Core.AgentsTemplateRoot/…` and written to the workspace root.
 
 `AgentsTemplateService` enumerates the embedded resources by these prefixes and copies them out via `InitializeAsync(workspace, overwrite)` (called by the project-creation flow). Keep `ProjectTemplate/**` **generic** (no KittyClaw-specific stack references) since the same files ship to every initialized project.

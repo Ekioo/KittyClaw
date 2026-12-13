@@ -14,7 +14,7 @@ public sealed class DurableWriteRouterTests
         var projects = new ProjectService(Path.Combine(root.Path, "data"));
         var project = await projects.CreateProjectAsync("unconfigured");
         await projects.UpdateProjectAsync(project.Slug, repository);
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var worktrees = new TicketWorktreeService(projects, tickets);
         var router = new DurableWriteRouter(projects, worktrees);
         var ticket = await tickets.CreateTicketAsync(project.Slug, "Root");
@@ -699,7 +699,7 @@ public sealed class DurableWriteRouterTests
             await projects.UpdateProjectAsync(project.Slug, configuredWorkspace);
             await projects.UpdateProjectAsync(project.Slug, null, worktreesEnabled: true, integrationBranch: "integration",
                 repositoryPath: productionTopology ? repository : null);
-            var tickets = new TicketService(projects, new MemberService(projects));
+            var tickets = new TicketService(projects);
             var worktrees = new TicketWorktreeService(projects, tickets);
             var queue = withQueue ? new WorktreeMergeQueueService(projects, worktrees) : null;
             return new Fixture(root, workspace, repository, project.Slug, projects, tickets, worktrees,

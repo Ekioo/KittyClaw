@@ -1040,7 +1040,6 @@ public sealed partial class PipelineImportService(
                             Reject("invalid-processor", "createTicket status does not match a column in the imported pipeline.");
                         if (string.IsNullOrWhiteSpace(create.Title))
                             Reject("invalid-processor", $"L’action de création de ticket '{action.Id}' doit définir un titre ({context}).");
-                        if (!string.IsNullOrWhiteSpace(create.AssignedTo)) agents.Add(create.AssignedTo.Trim());
                         break;
                     case ExecutePowerShellActionSpec script:
                         riskyActionTypes.Add("executePowerShell");

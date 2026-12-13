@@ -14,9 +14,9 @@ public static partial class Endpoints
             .WithSummary("Focus a ticket card in connected kanban views of this project without opening its detail panel.")
             .Produces<TicketFocusResponse>()
             .ProducesProblem(StatusCodes.Status404NotFound);
-        api.MapGet("/projects/{slug}/tickets", async (string slug, string? status, TicketPriority? priority, string? assignedTo, string? createdBy, string? search, int? parentId, TicketService ts,
+        api.MapGet("/projects/{slug}/tickets", async (string slug, string? status, TicketPriority? priority, string? createdBy, string? search, int? parentId, TicketService ts,
             int page = 1, int pageSize = 20) =>
-            Results.Ok(await ts.ListTicketsPageAsync(slug, new(page, pageSize), status, priority, assignedTo, createdBy, search, parentId)))
+            Results.Ok(await ts.ListTicketsPageAsync(slug, new(page, pageSize), status, priority, createdBy, search, parentId)))
             .WithTags("Tickets")
             .WithSummary("List ticket summaries in board order. Returns items and pagination; page starts at 1, pageSize defaults to 20 (1-100).")
             .AddEndpointFilter<PaginationValidationFilter>()
@@ -153,7 +153,7 @@ public static partial class Endpoints
         {
             var ticket = await ts.CreateTicketAsync(
                 slug, req.Title, req.Description, req.CreatedBy, req.Status,
-                req.LabelIds, req.Priority, req.AssignedTo, req.ParentId,
+                req.LabelIds, req.Priority, req.ParentId,
                 req.PipelineId, req.ColumnId, req.BlocksParent);
             notifier.NotifyProjectUpdated(slug);
             if (req.Focus) focus.Request(slug, ticket);
@@ -209,11 +209,11 @@ public static partial class Endpoints
     {
         // Every provided field — status included — is applied in ONE atomic write
         // (kittyclaw-front#113 follow-up, backport analysis §2.2): agents hand a ticket
-        // off with a single {"status","assignedTo"} call and the automation engine can
+        // off with a single {"status"} call and the automation engine can
         // never observe the transition half-applied. ExpectedStatus mismatches map to 409.
         try
         {
-            var ticket = await ts.UpdateTicketAsync(slug, id, req.Title, req.Description, req.Author, req.Priority, req.AssignedTo, req.Status, req.ExpectedStatus, req.PipelineId, req.ColumnId, req.BlocksParent,
+            var ticket = await ts.UpdateTicketAsync(slug, id, req.Title, req.Description, req.Author, req.Priority, req.Status, req.ExpectedStatus, req.PipelineId, req.ColumnId, req.BlocksParent,
                 enforceRouting: req.Status is not null || req.ColumnId is not null || req.PipelineId is not null);
             if (ticket is not null && req.LabelIds is not null)
                 await ts.SetTicketLabelsAsync(slug, id, req.LabelIds);

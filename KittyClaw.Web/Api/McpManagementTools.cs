@@ -67,7 +67,7 @@ public sealed class McpManagementTools(IServiceProvider services, ProjectService
             services.GetRequiredService<BoardUpdateNotifier>()));
 
     [McpServerTool(Name = "update_ticket", ReadOnly = false, Destructive = true, Idempotent = false)]
-    [Description("Update ticket fields together, including status and assignee. Use expectedStatus to detect concurrent transitions. Set request.focus=true to reveal the card in its resulting kanban column without opening the detail panel.")]
+    [Description("Update ticket fields together, including status. Use expectedStatus to detect concurrent transitions. Set request.focus=true to reveal the card in its resulting kanban column without opening the detail panel.")]
     public Task<JsonElement> UpdateTicket(
         [Description("Project slug from list_projects.")] string project,
         [Description("Ticket id.")] int id,
@@ -202,28 +202,6 @@ public sealed class McpManagementTools(IServiceProvider services, ProjectService
         [Description("Fields for this operation.")] SaveLocalModelConfigRequest request) =>
         ExecuteAsync(project, () => Endpoints.HandleConfigureLocalModel(project, request,
             services.GetRequiredService<ProjectService>(), services.GetRequiredService<ConversationModelCatalog>()));
-
-    [McpServerTool(Name = "create_member", ReadOnly = false, Destructive = false, Idempotent = false)]
-    [Description("Create a project member.")]
-    public Task<JsonElement> CreateMember(
-        [Description("Project slug from list_projects.")] string project,
-        [Description("Fields for this operation.")] CreateMemberRequest request) =>
-        ExecuteAsync(project, () => Endpoints.HandleCreateMember(project, request, services.GetRequiredService<MemberService>(), services.GetRequiredService<BoardUpdateNotifier>()));
-
-    [McpServerTool(Name = "update_member", ReadOnly = false, Destructive = true, Idempotent = false)]
-    [Description("Update member name and default model.")]
-    public Task<JsonElement> UpdateMember(
-        [Description("Project slug from list_projects.")] string project,
-        [Description("Member id from board_overview.")] int memberId,
-        [Description("Fields for this operation.")] UpdateMemberRequest request) =>
-        ExecuteAsync(project, () => Endpoints.HandleUpdateMember(project, memberId, request, services.GetRequiredService<MemberService>(), services.GetRequiredService<BoardUpdateNotifier>()));
-
-    [McpServerTool(Name = "delete_member", ReadOnly = false, Destructive = true, Idempotent = true)]
-    [Description("Delete a project member. The owner is protected.")]
-    public Task<JsonElement> DeleteMember(
-        [Description("Project slug from list_projects.")] string project,
-        [Description("Member id from board_overview.")] int memberId) =>
-        ExecuteAsync(project, () => Endpoints.HandleDeleteMember(project, memberId, services.GetRequiredService<MemberService>(), services.GetRequiredService<BoardUpdateNotifier>()));
 
     [McpServerTool(Name = "list_columns", ReadOnly = true, Destructive = false, Idempotent = true)]
     [Description("List columns, optionally within a pipeline.")]

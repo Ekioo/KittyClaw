@@ -1,7 +1,7 @@
 # Project template
 
 ## Purpose
-Source of truth for shared new-project guidance and budget settings. No fixed agent roles or agent members are seeded. Column processors use their configured missions, project skills, and persistent processor memories.
+Source of truth for shared new-project guidance and budget settings. No fixed agent roles are seeded. Column processors use their configured missions, project skills, and persistent processor memories.
 
 ## Key components
 - `ProjectTemplate/Agents/` — shared `preamble.md`, `memory-consolidation.md`, and `agent-budget.json`. Embedded with `LogicalName` `KittyClaw.Core.AgentsTemplate/…` and written to `<workspace>/.agents/` on Initialize.
@@ -13,7 +13,7 @@ Source of truth for shared new-project guidance and budget settings. No fixed ag
 ## Notes
 - Source folder is `Agents/` (no leading dot) so the repo's `.agents` gitignore does not hide the template files; only the destination at runtime is `.agents/`.
 - Template files must stay **generic** — no KittyClaw-specific stack references — since the same files ship to every initialized project.
-- Retiring the former role templates does not migrate or delete existing members, workflows, skills, or memories. Initialization only copies the current shared files; even with overwrite enabled it leaves former role directories and project-specific configuration intact.
+- Retiring the former role templates does not alter workflows, skills, or memories. Initialization only copies the current shared files; even with overwrite enabled it leaves former role directories and project-specific configuration intact.
 
 ## Destination checks
 

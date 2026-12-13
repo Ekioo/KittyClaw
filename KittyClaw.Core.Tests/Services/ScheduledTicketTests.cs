@@ -14,8 +14,8 @@ public sealed class ScheduledTicketTests
     {
         var projects = new ProjectService(tmp.Path);
         var project = projects.CreateProjectAsync("scheduled-test").GetAwaiter().GetResult();
-        var members = new MemberService(projects);
-        var tickets = new TicketService(projects, members);
+
+        var tickets = new TicketService(projects);
         return (projects, tickets, project.Slug);
     }
 

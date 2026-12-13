@@ -116,13 +116,13 @@ public sealed class TicketTransferServiceTests
         var projects = new ProjectService(temp.Path);
         var source = await projects.CreateProjectAsync("source");
         var target = await projects.CreateProjectAsync("target");
-        var members = new MemberService(projects);
-        var ticketService = new TicketService(projects, members);
+
+        var ticketService = new TicketService(projects);
         var columnService = new ColumnService(projects);
         var labelService = new LabelService(projects);
         await columnService.ListColumnsAsync(source.Slug);
         await columnService.ListColumnsAsync(target.Slug);
-        return (new TicketTransferService(projects, ticketService, columnService, members, labelService), ticketService, projects, source.Slug, target.Slug);
+        return (new TicketTransferService(projects, ticketService, columnService, labelService), ticketService, projects, source.Slug, target.Slug);
     }
 
     [Fact]
@@ -203,11 +203,9 @@ public sealed class TicketTransferServiceTests
         using var temp = new TempDir();
         var (transfers, tickets, projects, source, target) = await BuildSut(temp);
         var labels = new LabelService(projects);
-        var members = new MemberService(projects);
-        await members.CreateMemberAsync(source, "Programmer");
-        await members.CreateMemberAsync(target, "Programmer");
+
         var label = await labels.CreateLabelAsync(source, "critical", "#f00");
-        var root = await tickets.CreateTicketAsync(source, "Root", "Detailed body", "owner", "Scheduled", [label.Id], TicketPriority.Critical, "programmer");
+        var root = await tickets.CreateTicketAsync(source, "Root", "Detailed body", "owner", "Scheduled", [label.Id], TicketPriority.Critical);
         var child = await tickets.CreateTicketAsync(source, "Child", parentId: root.Id);
         await tickets.AddCommentAsync(source, root.Id, "A preserved comment", "owner");
         await tickets.AddActivityAsync(source, root.Id, "Manual audit entry", "programmer");
@@ -257,20 +255,6 @@ public sealed class TicketTransferServiceTests
         Assert.Equal(11L, movedChild.ColumnVisit);
     }
 
-    [Fact]
-    public async Task Transfer_RejectsMissingAssigneeWithoutMovingEitherTicket()
-    {
-        using var temp = new TempDir();
-        var (transfers, tickets, projects, source, target) = await BuildSut(temp);
-        await new MemberService(projects).CreateMemberAsync(source, "Programmer");
-        var ticket = await tickets.CreateTicketAsync(source, "Needs mapping", assignedTo: "programmer");
-
-        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => transfers.TransferAsync(source, ticket.Id, target, "owner"));
-
-        Assert.Contains("missing assignees", error.Message);
-        Assert.NotNull(await tickets.GetTicketAsync(source, ticket.Id));
-        Assert.Null(await tickets.GetTicketAsync(target, ticket.Id));
-    }
 
     [Fact]
     public async Task Transfer_RejectsIdentifierCollisionWithoutMutation()

@@ -272,9 +272,6 @@ public sealed partial class PipelineExportService(
                     case HttpRequestActionSpec:
                         riskyActionTypes.Add("httpRequest");
                         break;
-                    case CreateTicketActionSpec create when !string.IsNullOrWhiteSpace(create.AssignedTo):
-                        referencedAgents.Add(create.AssignedTo.Trim());
-                        break;
                 }
                 mapped.Add(new PortableProcessorAction
                 {

@@ -35,9 +35,9 @@ public sealed class AddCommentActionSpec : ActionSpec
 {
     [JsonIgnore]
     public override string UiTypeKey => "addComment";
-    /// <summary>Comment content. Supports placeholders: {ticketId}, {ticketTitle}, {assignee}.</summary>
+    /// <summary>Comment content. Supports placeholders: {ticketId}, {ticketTitle}.</summary>
     public string Content { get; set; } = "";
-    /// <summary>Author of the comment (member slug).</summary>
+    /// <summary>Author recorded on the comment.</summary>
     public string Author { get; set; } = "";
 }
 
@@ -55,7 +55,6 @@ public sealed class CreateTicketActionSpec : ActionSpec
     /// <summary>Ticket description (optional). Supports {now}, {date}, {time}, {monday}, {firstOfMonth}.</summary>
     public string Description { get; set; } = "";
     public string Status { get; set; } = "Todo";
-    public string? AssignedTo { get; set; }
     public string Priority { get; set; } = "NiceToHave";
     /// <summary>Label names to attach to the new ticket.</summary>
     public List<string> Labels { get; set; } = new();
@@ -76,7 +75,7 @@ public sealed class HttpRequestActionSpec : ActionSpec
     public override string UiTypeKey => "httpRequest";
     /// <summary>One of GET, POST, PUT, PATCH, DELETE.</summary>
     public string Method { get; set; } = "POST";
-    /// <summary>Target URL, http/https only. Supports {ticketId}, {ticketTitle}, {ticketStatus}, {assignee}.</summary>
+    /// <summary>Target URL, http/https only. Supports {ticketId}, {ticketTitle}, {ticketStatus}.</summary>
     public string Url { get; set; } = "";
     /// <summary>Extra request headers. Values support the same placeholders and are never logged.</summary>
     public Dictionary<string, string> Headers { get; set; } = new();

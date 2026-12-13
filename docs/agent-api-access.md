@@ -60,7 +60,7 @@ The owner chooses 1 hour (default), 8 hours, 1 day, 7 days or 1 year (365 days),
 
 | Scope | Allowed operations |
 | --- | --- |
-| `project:read` | GET selected project details, tickets and individual ticket activity/evidence/brief, attachments (list/download), columns, labels and members. GET `/api/projects` returns only granted slugs and names. API docs and OpenAPI schema are readable. |
+| `project:read` | GET selected project details, tickets and individual ticket activity/evidence/brief, attachments (list/download), columns and labels. GET `/api/projects` returns only granted slugs and names. API docs and OpenAPI schema are readable. |
 | `tickets:write` | Create/update/delete tickets, comments, acceptance criteria, dependencies, parenting, status, schedule, order and focus within selected projects, and upload/remove ticket attachments. |
 
 Ticket writes can trigger configured workflows and agent dispatches. The approval

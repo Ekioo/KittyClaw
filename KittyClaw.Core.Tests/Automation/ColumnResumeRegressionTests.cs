@@ -103,7 +103,7 @@ public sealed class ColumnResumeRegressionTests : IDisposable
         var projects = new ProjectService(_temp.Path);
         var project = await projects.CreateProjectAsync("Resume regression");
         var columns = new ColumnService(projects);
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var processors = new ColumnProcessorService(projects, new ProjectSkillService(projects));
         var todo = await columns.CreateColumnAsync(project.Slug, "Todo");
         var worker = await columns.CreateColumnAsync(project.Slug, "Worker");

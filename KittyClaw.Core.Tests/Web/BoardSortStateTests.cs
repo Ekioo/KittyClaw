@@ -13,7 +13,6 @@ public class BoardSortStateTests
         int id,
         string title = "t",
         TicketPriority priority = TicketPriority.NiceToHave,
-        string? assignedTo = null,
         DateTime? createdAt = null,
         DateTime? updatedAt = null)
         => new TicketSummary(
@@ -23,7 +22,6 @@ public class BoardSortStateTests
             Status: "Todo",
             Priority: priority,
             SortOrder: 0,
-            AssignedTo: assignedTo,
             CreatedBy: "owner",
             CreatedAt: createdAt ?? new DateTime(2026, 1, 1),
             UpdatedAt: updatedAt ?? new DateTime(2026, 1, 1),
@@ -121,35 +119,7 @@ public class BoardSortStateTests
             result.Select(t => t.Priority));
     }
 
-    [Fact]
-    public void Assignee_ascending_places_nulls_last()
-    {
-        var input = new[]
-        {
-            T(1, assignedTo: "zoe"),
-            T(2, assignedTo: null),
-            T(3, assignedTo: "alice"),
-        };
 
-        var result = BoardSortState.ApplySort(input, ColumnSortMode.Assignee, SortDirection.Ascending).ToList();
-
-        Assert.Equal(new string?[] { "alice", "zoe", null }, result.Select(t => t.AssignedTo));
-    }
-
-    [Fact]
-    public void Assignee_descending_places_nulls_last()
-    {
-        var input = new[]
-        {
-            T(1, assignedTo: "zoe"),
-            T(2, assignedTo: null),
-            T(3, assignedTo: "alice"),
-        };
-
-        var result = BoardSortState.ApplySort(input, ColumnSortMode.Assignee, SortDirection.Descending).ToList();
-
-        Assert.Equal(new string?[] { "zoe", "alice", null }, result.Select(t => t.AssignedTo));
-    }
 
     [Fact]
     public void CreatedAt_descending_returns_newest_first()
@@ -211,7 +181,6 @@ public class BoardSortStateTests
     [InlineData(ColumnSortMode.Manual, SortDirection.Ascending)]
     [InlineData(ColumnSortMode.Title, SortDirection.Ascending)]
     [InlineData(ColumnSortMode.Priority, SortDirection.Descending)]
-    [InlineData(ColumnSortMode.Assignee, SortDirection.Ascending)]
     [InlineData(ColumnSortMode.CreatedAt, SortDirection.Descending)]
     [InlineData(ColumnSortMode.UpdatedAt, SortDirection.Ascending)]
     public void Empty_input_returns_empty(ColumnSortMode mode, SortDirection direction)

@@ -35,7 +35,7 @@ public sealed class TicketAttachmentCloudflareLiveTests(ITestOutputHelper output
         Directory.CreateDirectory(data);
         var projects = new ProjectService(data);
         var project = await projects.CreateProjectAsync("Attachment live QA");
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var ticket = await tickets.CreateTicketAsync(project.Slug, "Synthetic transport test");
         var token = "kca_" + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
         using var central = new HttpClient(new SyntheticPortal(token, project.Slug));

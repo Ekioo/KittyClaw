@@ -30,7 +30,6 @@ public class Ticket
     public string Status { get; set; } = "Backlog";
     public TicketPriority Priority { get; set; } = TicketPriority.NiceToHave;
     public int SortOrder { get; set; }
-    public string? AssignedTo { get; set; }
     public string CreatedBy { get; set; } = "owner";
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;

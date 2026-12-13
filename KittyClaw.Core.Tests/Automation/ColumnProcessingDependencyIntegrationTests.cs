@@ -21,7 +21,7 @@ public sealed class ColumnProcessingDependencyIntegrationTests
             var project = await projects.CreateProjectAsync("Dependency engine integration");
             Directory.CreateDirectory(projects.ResolveWorkspacePath(project));
             var columns = new ColumnService(projects);
-            var tickets = new TicketService(projects, new MemberService(projects));
+            var tickets = new TicketService(projects);
             var skills = new ProjectSkillService(projects);
             var processors = new ColumnProcessorService(projects, skills);
             var executions = new ColumnExecutionService(projects, tickets);

@@ -32,7 +32,7 @@ public sealed class TicketRoutingRestrictionTests
         using var temp = new TempDir();
         var projects = new ProjectService(temp.Path);
         var project = await projects.CreateProjectAsync("Routed moves");
-        var members = new MemberService(projects);
+
         var skills = new ProjectSkillService(projects);
         var processors = new ColumnProcessorService(projects, skills);
         var columns = new ColumnService(projects, processors);
@@ -40,7 +40,7 @@ public sealed class TicketRoutingRestrictionTests
         var todo = boardColumns.Single(column => column.Name == "Todo");
         var inProgress = boardColumns.Single(column => column.Name == "InProgress");
         var review = boardColumns.Single(column => column.Name == "Review");
-        var tickets = new TicketService(projects, members, processors);
+        var tickets = new TicketService(projects, processors);
 
         await processors.SaveAsync(
             project.Slug, todo.Id, "Todo processor", "Process Todo.", null,

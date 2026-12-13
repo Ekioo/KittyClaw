@@ -204,7 +204,7 @@ public sealed class ColumnProcessingSuccessGuardTests : IDisposable
         var project = await projects.CreateProjectAsync(name);
         var pipelines = new PipelineService(projects);
         var columns = new ColumnService(projects);
-        var tickets = new TicketService(projects, new MemberService(projects));
+        var tickets = new TicketService(projects);
         var processors = new ColumnProcessorService(projects, new ProjectSkillService(projects));
         var executions = new ColumnExecutionService(projects, tickets);
         var pipeline = await pipelines.CreateAsync(project.Slug, "Delivery");
