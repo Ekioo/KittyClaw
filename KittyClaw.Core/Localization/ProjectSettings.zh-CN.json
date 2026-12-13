@@ -68,6 +68,8 @@
   "SecretUpdated": "上次替换时间",
   "ReplaceSecret": "替换机密",
   "NoSecrets": "暂无已保存的机密。",
+  "SecretVaultUnavailable": "当前账户或密钥无法解密此项目的机密保管库。文件未被修改。请恢复原密钥，或先备份并移走保管库文件，再重新输入机密。此处显示的名称尚未验证。",
+  "SecretNamesUnavailable": "无法从此保管库读取名称。旧格式将名称与值一起加密。",
   "EnterReplacement": "输入新值以替换此机密。",
   "SecretSaved": "机密已安全保存。",
   "SecretDeleted": "机密已删除。",

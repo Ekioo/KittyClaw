@@ -238,7 +238,7 @@ else
                 <input class="settings-input" data-testid="secret-value" type="password" autocomplete="new-password"
                        placeholder="@L["SecretValuePlaceholder"]" @bind="_secretValue" @bind:event="oninput" />
                 <button class="settings-primary" data-testid="save-secret" @onclick="SaveSecret"
-                        disabled="@(_savingSecret || string.IsNullOrWhiteSpace(_secretName) || string.IsNullOrEmpty(_secretValue))">
+                        disabled="@(_secretVaultUnavailable || _savingSecret || string.IsNullOrWhiteSpace(_secretName) || string.IsNullOrEmpty(_secretValue))">
                     @(_savingSecret ? "…" : L["SaveSecret"])
                 </button>
             </div>
@@ -258,21 +258,28 @@ else
                                 <td data-label="@L["Name"]"><code>@secret.Name</code></td>
                                 <td data-label="@L["SecretUpdated"]"><LocalDateTime Value="secret.UpdatedAt" /></td>
                                 <td class="row-actions" data-label="@L["MobileTicketActions"]">
-                                    <button class="icon-btn" title="@L["ReplaceSecret"]" @onclick="() => SelectSecret(secret.Name)">✎</button>
-                                    @if (_deleteConfirmSecret == secret.Name)
+                                    @if (!_secretVaultUnavailable)
                                     {
-                                        <button class="icon-btn delete-icon" data-testid="confirm-delete-secret" @onclick="() => DeleteSecret(secret.Name)">✓</button>
-                                        <button class="icon-btn" @onclick="() => _deleteConfirmSecret = null">✕</button>
-                                    }
-                                    else
-                                    {
-                                        <button class="icon-btn delete-icon" title="@L["Delete"]" @onclick="() => _deleteConfirmSecret = secret.Name">🗑</button>
+                                        <button class="icon-btn" title="@L["ReplaceSecret"]" @onclick="() => SelectSecret(secret.Name)">✎</button>
+                                        @if (_deleteConfirmSecret == secret.Name)
+                                        {
+                                            <button class="icon-btn delete-icon" data-testid="confirm-delete-secret" @onclick="() => DeleteSecret(secret.Name)">✓</button>
+                                            <button class="icon-btn" @onclick="() => _deleteConfirmSecret = null">✕</button>
+                                        }
+                                        else
+                                        {
+                                            <button class="icon-btn delete-icon" title="@L["Delete"]" @onclick="() => _deleteConfirmSecret = secret.Name">🗑</button>
+                                        }
                                     }
                                 </td>
                             </tr>
                         }
                     </tbody>
                 </table>
+            }
+            else if (_secretVaultUnavailable)
+            {
+                <p class="settings-hint" data-testid="secret-names-unavailable">@L["SecretNamesUnavailable"]</p>
             }
             else
             {
@@ -440,6 +447,7 @@ else
     private string _secretValue = "";
     private string? _deleteConfirmSecret;
     private bool _savingSecret;
+    private bool _secretVaultUnavailable;
     private (string text, string css)? _secretStatus;
     private IReadOnlyList<ModelGroup> Groups => ModelGroups.Build(_grokModels, _codexModels, _mistralModels, _deepSeekModels, _copilotModels, _discoveredModels);
 
@@ -755,8 +763,35 @@ else
 
     private async Task ReloadSecrets()
     {
-        try { _secrets = await NewHttp().GetFromJsonAsync<List<ProjectSecretDto>>($"/api/projects/{Slug}/secrets") ?? new(); }
-        catch { _secrets = new(); }
+        try
+        {
+            using var response = await NewHttp().GetAsync($"/api/projects/{Slug}/secrets");
+            if (response.IsSuccessStatusCode)
+            {
+                _secrets = await response.Content.ReadFromJsonAsync<List<ProjectSecretDto>>() ?? new();
+                _secretVaultUnavailable = false;
+                return;
+            }
+            _secrets = new();
+            _secretVaultUnavailable = true;
+            if (response.StatusCode == System.Net.HttpStatusCode.ServiceUnavailable)
+            {
+                using var problem = await System.Text.Json.JsonDocument.ParseAsync(
+                    await response.Content.ReadAsStreamAsync());
+                if (problem.RootElement.TryGetProperty("knownSecrets", out var knownSecrets))
+                    _secrets = System.Text.Json.JsonSerializer.Deserialize<List<ProjectSecretDto>>(
+                        knownSecrets.GetRawText(),
+                        new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)) ?? new();
+                _secretStatus = (L["SecretVaultUnavailable"], "settings-status-err");
+            }
+            else _secretStatus = ($"{L["Error"]}: {response.StatusCode}", "settings-status-err");
+        }
+        catch (Exception ex)
+        {
+            _secrets = new();
+            _secretVaultUnavailable = true;
+            _secretStatus = ($"{L["Error"]}: {ex.Message}", "settings-status-err");
+        }
     }
 
     private void SelectSecret(string name)
@@ -778,6 +813,11 @@ else
                 $"/api/projects/{Slug}/secrets/{Uri.EscapeDataString(name)}", new { value = _secretValue });
             if (!response.IsSuccessStatusCode)
             {
+                if (response.StatusCode == System.Net.HttpStatusCode.ServiceUnavailable)
+                {
+                    await ReloadSecrets();
+                    return;
+                }
                 var detail = await response.Content.ReadAsStringAsync();
                 try { detail = System.Text.Json.JsonDocument.Parse(detail).RootElement.GetProperty("error").GetString() ?? detail; } catch { }
                 _secretStatus = ($"{L["Error"]}: {detail}", "settings-status-err");
@@ -798,8 +838,10 @@ else
         var response = await NewHttp().DeleteAsync($"/api/projects/{Slug}/secrets/{Uri.EscapeDataString(name)}");
         _secretStatus = response.IsSuccessStatusCode
             ? (L["SecretDeleted"], "settings-status-ok")
-            : ($"{L["Error"]}: {response.StatusCode}", "settings-status-err");
-        if (response.IsSuccessStatusCode) await ReloadSecrets();
+            : (response.StatusCode == System.Net.HttpStatusCode.ServiceUnavailable
+                ? L["SecretVaultUnavailable"] : $"{L["Error"]}: {response.StatusCode}", "settings-status-err");
+        if (response.IsSuccessStatusCode || response.StatusCode == System.Net.HttpStatusCode.ServiceUnavailable)
+            await ReloadSecrets();
     }
 
     private void StartEditLabel(Label l)

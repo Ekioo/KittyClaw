@@ -68,6 +68,8 @@
   "SecretUpdated": "Ultima sostituzione",
   "ReplaceSecret": "Sostituisci segreto",
   "NoSecrets": "Nessun segreto salvato.",
+  "SecretVaultUnavailable": "Il vault dei segreti del progetto non può essere decrittato con l'account o la chiave attuali. Il file è rimasto invariato. Ripristina la chiave originale oppure esegui un backup e sposta il file prima di reinserire i segreti. I nomi mostrati non sono verificati.",
+  "SecretNamesUnavailable": "Nessun nome può essere letto da questo vault. I formati precedenti li crittografavano insieme ai valori.",
   "EnterReplacement": "Inserisci un nuovo valore per sostituire questo segreto.",
   "SecretSaved": "Segreto salvato in modo sicuro.",
   "SecretDeleted": "Segreto eliminato.",

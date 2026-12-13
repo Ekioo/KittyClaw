@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -16,11 +17,15 @@ public sealed record ProjectSecretMetadata(string Name, DateTime UpdatedAt);
 public sealed partial class ProjectSecretVault
 {
     private const int CurrentVersion = 1;
-    // On-disk envelope: magic (4) | format version (1) | protector id (1) | protector payload.
-    // Vaults written by the #278 release are raw Windows DPAPI blobs without this header.
+    // On-disk envelope: magic (4) | format version (1) | protector id (1) |
+    // metadata length (4) | visible names/timestamps | protector payload.
+    // Earlier envelopes encrypted the whole document, including the names.
     private static ReadOnlySpan<byte> EnvelopeMagic => "KCSV"u8;
-    private const byte EnvelopeFormatVersion = 2;
-    private const int EnvelopeHeaderLength = 6;
+    private const byte EnvelopeFormatVersion = 3;
+    private const byte PreviousEnvelopeFormatVersion = 2;
+    private const int PreviousEnvelopeHeaderLength = 6;
+    private const int EnvelopeHeaderLength = 10;
+    private const int MaxMetadataBytes = 1024 * 1024;
     private readonly string _vaultDirectory;
     private readonly IProjectSecretProtector _protector;
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _locks = new(StringComparer.OrdinalIgnoreCase);
@@ -40,6 +45,25 @@ public sealed partial class ProjectSecretVault
             .Select(pair => new ProjectSecretMetadata(pair.Key, pair.Value.UpdatedAt))
             .OrderBy(item => item.Name, StringComparer.OrdinalIgnoreCase)
             .ToArray();
+    }
+
+    /// <summary>Returns only the names and timestamps from a current-format vault, without decrypting values.
+    /// This metadata is unverified until the encrypted payload can be opened.</summary>
+    public async Task<IReadOnlyList<ProjectSecretMetadata>> ListVisibleMetadataAsync(
+        string projectSlug, CancellationToken ct = default)
+    {
+        ProjectSecretMetadata[] metadata = [];
+        await WithLockAsync(projectSlug, async () =>
+        {
+            var path = GetVaultPath(projectSlug);
+            if (!File.Exists(path)) return;
+            var fileBytes = await File.ReadAllBytesAsync(path, ct);
+            if (fileBytes.Length >= PreviousEnvelopeHeaderLength
+                && fileBytes.AsSpan(0, EnvelopeMagic.Length).SequenceEqual(EnvelopeMagic)
+                && fileBytes[4] == EnvelopeFormatVersion)
+                metadata = ParseVisibleMetadata(fileBytes).Metadata;
+        }, ct);
+        return metadata;
     }
 
     public async Task SetAsync(string projectSlug, string name, string value, CancellationToken ct = default)
@@ -100,14 +124,26 @@ public sealed partial class ProjectSecretVault
         var path = GetVaultPath(projectSlug);
         if (!File.Exists(path)) return new VaultDocument();
         var fileBytes = await File.ReadAllBytesAsync(path, ct);
-        var plaintext = UnprotectFile(fileBytes);
+        var plaintext = UnprotectFile(fileBytes, out var visibleMetadata, out var needsUpgrade);
         try
         {
             var document = JsonSerializer.Deserialize<VaultDocument>(plaintext)
                 ?? throw new InvalidDataException("The project secret vault is empty or invalid.");
             if (document.Version != CurrentVersion)
                 throw new InvalidDataException($"Unsupported project secret vault version {document.Version}.");
+            if (document.Secrets is null)
+                throw new InvalidDataException("The project secret vault has no secret document.");
+            if (document.Secrets.Any(pair => !SecretNameRegex().IsMatch(pair.Key)
+                    || pair.Value is null || string.IsNullOrEmpty(pair.Value.Value)))
+                throw new InvalidDataException("The project secret vault contains invalid entries.");
             document.Secrets = new Dictionary<string, SecretEntry>(document.Secrets, StringComparer.OrdinalIgnoreCase);
+            if (visibleMetadata is not null)
+            {
+                var actualMetadata = GetMetadata(document);
+                if (!visibleMetadata.SequenceEqual(actualMetadata))
+                    throw new InvalidDataException("Project secret vault metadata does not match its encrypted contents.");
+            }
+            if (needsUpgrade) await WriteDocumentUnlockedAsync(projectSlug, document, ct);
             return document;
         }
         finally
@@ -123,11 +159,16 @@ public sealed partial class ProjectSecretVault
         try
         {
             var payload = _protector.Protect(plaintext);
-            var ciphertext = new byte[EnvelopeHeaderLength + payload.Length];
+            var metadata = JsonSerializer.SerializeToUtf8Bytes(GetMetadata(document));
+            if (metadata.Length > MaxMetadataBytes)
+                throw new InvalidDataException("Project secret vault metadata is too large.");
+            var ciphertext = new byte[EnvelopeHeaderLength + metadata.Length + payload.Length];
             EnvelopeMagic.CopyTo(ciphertext);
             ciphertext[4] = EnvelopeFormatVersion;
             ciphertext[5] = _protector.ProtectorId;
-            payload.CopyTo(ciphertext, EnvelopeHeaderLength);
+            BinaryPrimitives.WriteInt32LittleEndian(ciphertext.AsSpan(PreviousEnvelopeHeaderLength, 4), metadata.Length);
+            metadata.CopyTo(ciphertext, EnvelopeHeaderLength);
+            payload.CopyTo(ciphertext, EnvelopeHeaderLength + metadata.Length);
             var path = GetVaultPath(projectSlug);
             var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
@@ -146,12 +187,15 @@ public sealed partial class ProjectSecretVault
         }
     }
 
-    private byte[] UnprotectFile(byte[] fileBytes)
+    private byte[] UnprotectFile(byte[] fileBytes, out ProjectSecretMetadata[]? metadata, out bool needsUpgrade)
     {
-        if (fileBytes.Length >= EnvelopeHeaderLength && fileBytes.AsSpan(0, EnvelopeMagic.Length).SequenceEqual(EnvelopeMagic))
+        metadata = null;
+        needsUpgrade = false;
+        if (fileBytes.Length >= PreviousEnvelopeHeaderLength
+            && fileBytes.AsSpan(0, EnvelopeMagic.Length).SequenceEqual(EnvelopeMagic))
         {
             var formatVersion = fileBytes[4];
-            if (formatVersion != EnvelopeFormatVersion)
+            if (formatVersion is not (EnvelopeFormatVersion or PreviousEnvelopeFormatVersion))
                 throw new InvalidDataException(
                     $"Unsupported project secret vault format version {formatVersion}; " +
                     "this vault was written by a newer KittyClaw release.");
@@ -160,17 +204,62 @@ public sealed partial class ProjectSecretVault
                 throw new ProjectSecretProtectionUnavailableException(
                     $"This vault is protected with {DescribeProtector(protectorId)}, but this platform uses " +
                     $"{_protector.DisplayName}. Vault files are bound to the machine and account that wrote " +
-                    "them; delete the vault and re-enter the secrets on this machine.");
-            return _protector.Unprotect(fileBytes[EnvelopeHeaderLength..]);
+                    "them. Restore the original key, or back up and move the vault file aside before re-entering secrets.");
+            var payloadOffset = PreviousEnvelopeHeaderLength;
+            if (formatVersion == EnvelopeFormatVersion)
+            {
+                (metadata, payloadOffset) = ParseVisibleMetadata(fileBytes);
+            }
+            else needsUpgrade = true;
+            return UnprotectPayload(fileBytes[payloadOffset..]);
         }
 
         // Headerless file: legacy #278 vault, always a raw Windows DPAPI blob.
         if (_protector.ProtectorId != ProjectSecretProtectorIds.WindowsDpapi)
             throw new ProjectSecretProtectionUnavailableException(
                 "This vault was created by an earlier KittyClaw release on Windows (DPAPI) and cannot be " +
-                $"opened with {_protector.DisplayName}. Open it on the original Windows account, or delete " +
-                "the vault and re-enter the secrets on this machine.");
-        return _protector.Unprotect(fileBytes);
+                $"opened with {_protector.DisplayName}. Restore the original Windows account, or back up " +
+                "and move the vault file aside before re-entering secrets.");
+        needsUpgrade = true;
+        return UnprotectPayload(fileBytes);
+    }
+
+    private byte[] UnprotectPayload(byte[] payload)
+    {
+        try { return _protector.Unprotect(payload); }
+        catch (CryptographicException ex)
+        {
+            throw new ProjectSecretProtectionUnavailableException(
+                "The project secret vault cannot be decrypted with the current account or key. " +
+                "Its file was left unchanged. Restore the original key, or back up and move the vault file " +
+                "aside before re-entering project secrets.", ex);
+        }
+    }
+
+    private static ProjectSecretMetadata[] GetMetadata(VaultDocument document) =>
+        document.Secrets.Select(pair => new ProjectSecretMetadata(pair.Key, pair.Value.UpdatedAt))
+            .OrderBy(item => item.Name, StringComparer.OrdinalIgnoreCase).ToArray();
+
+    private static (ProjectSecretMetadata[] Metadata, int PayloadOffset) ParseVisibleMetadata(byte[] fileBytes)
+    {
+        if (fileBytes.Length < EnvelopeHeaderLength)
+            throw new InvalidDataException("Project secret vault metadata is truncated.");
+        var length = BinaryPrimitives.ReadInt32LittleEndian(fileBytes.AsSpan(PreviousEnvelopeHeaderLength, 4));
+        if (length < 2 || length > MaxMetadataBytes || length >= fileBytes.Length - EnvelopeHeaderLength)
+            throw new InvalidDataException("Project secret vault metadata has an invalid length.");
+        ProjectSecretMetadata[] metadata;
+        try
+        {
+            metadata = JsonSerializer.Deserialize<ProjectSecretMetadata[]>(
+                fileBytes.AsSpan(EnvelopeHeaderLength, length))
+                ?? throw new InvalidDataException("Project secret vault metadata is missing.");
+        }
+        catch (JsonException ex) { throw new InvalidDataException("Project secret vault metadata is invalid.", ex); }
+        if (metadata.Any(item => item is null || string.IsNullOrEmpty(item.Name)
+                || !SecretNameRegex().IsMatch(item.Name))
+            || metadata.Select(item => item.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() != metadata.Length)
+            throw new InvalidDataException("Project secret vault metadata contains invalid names.");
+        return (metadata, EnvelopeHeaderLength + length);
     }
 
     private static string DescribeProtector(byte protectorId) => protectorId switch

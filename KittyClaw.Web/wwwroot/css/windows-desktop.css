@@ -24,6 +24,11 @@
 .windows-desktop .page-header .filter-bar { flex: 1 1 160px; }
 .windows-desktop .page-header .header-right { flex-wrap: wrap; }
 .windows-desktop .page-header :is(button, a, input, select, textarea, [role="button"], [contenteditable]) { app-region: no-drag; }
+/* Keep drawer actions below the window controls, including at narrow window widths. */
+.windows-desktop .agent-conversation.chat-drawer {
+    top: var(--desktop-topbar-height);
+    height: auto;
+}
 .windows-desktop .desktop-window-title,
 .windows-desktop .desktop-window-return { display: none; }
 .windows-desktop .desktop-window-toolbar {

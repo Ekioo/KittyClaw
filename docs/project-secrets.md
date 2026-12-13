@@ -36,8 +36,13 @@ environment is never mutated.
 Vault files live outside every workspace at `<data-dir>/secrets/<slug>.vault`
 (see [Storage](./storage.md) for `<data-dir>`).
 
-Since #283 each file is a versioned envelope: `KCSV` magic (4 bytes), format version (`2`),
-protector id (1 byte), then the protector's ciphertext payload.
+Current files use envelope version 3: `KCSV` magic (4 bytes), format version (1 byte),
+protector id (1 byte), metadata length (4-byte little-endian integer), JSON metadata
+(secret names and update times), then the protector's encrypted payload. Values remain
+encrypted. Names and update times are deliberately visible to anyone who can read the
+vault file, so the settings page can display names after a key is lost. The metadata is
+checked against the encrypted document after a successful decrypt; until then it is
+unverified. Do not put sensitive data in a secret name.
 
 | Protector id | Platform | Mechanism |
 |---|---|---|
@@ -45,12 +50,12 @@ protector id (1 byte), then the protector's ciphertext payload.
 | 2 | macOS | AES-256-GCM; master key in the login Keychain |
 | 3 | Linux | AES-256-GCM; master key in the freedesktop Secret Service |
 
-Vaults written by the #278 release are headerless raw DPAPI blobs. They remain readable on
-Windows and are upgraded to the enveloped format on the next write. There is no downgrade
-path: files written by #283 are not readable by #278. Vault files are bound to the machine
-and account that wrote them and are not portable across machines or platforms; an envelope
-whose protector id does not match the current platform fails closed with a message naming
-both mechanisms.
+Vaults written by the #278 release are headerless raw DPAPI blobs; version 2 envelopes
+also encrypted the names. Both remain readable with their original key and are upgraded
+to version 3 on the next successful read or write. If such a vault has already lost its
+key, its names cannot be recovered from that vault file. There is no downgrade path.
+Vault values are bound to the machine and account that wrote them and are not portable
+across machines or platforms; a protector mismatch fails closed.
 
 ## Platform dependencies
 
@@ -75,8 +80,11 @@ name, exit code and unlock/install guidance.
 
 There is no plaintext fallback under any circumstance. When the native mechanism is missing,
 locked, or mismatched, operations throw `ProjectSecretProtectionUnavailableException` (or
-`PlatformNotSupportedException` on unsupported platforms); the REST endpoints translate both
-to `503` with the actionable message and never echo secret values. A failed write leaves no
-file behind; a failed read leaves the vault file untouched. Tampered payloads fail with a
-`CryptographicException` (AES-GCM authentication or DPAPI integrity) and surface as the
-generic `503` "vault could not be unlocked" response.
+`PlatformNotSupportedException` on unsupported platforms). Decrypt failures receive a safe,
+actionable message instead of the native cryptographic error. REST endpoints return `503`
+with `knownSecrets` from version 3 metadata and never echo secret values. The settings page
+shows those names read-only and warns when older vaults have no recoverable metadata.
+Agent runs fail before launching the provider when the vault cannot be opened, with a
+specific vault error in the run stream. Failed reads and writes leave the vault untouched;
+there is no automatic deletion or plaintext fallback. Back up and move an unreadable vault
+aside before re-entering secrets with a new key.

@@ -4,6 +4,22 @@ All notable changes to KittyClaw.
 
 ## [Unreleased]
 
+## [v0.35.1] — 2026-12-13
+
+Keep Windows conversations usable and handle unreadable project vaults.
+
+### Highlights
+
+Current-format vaults keep secret names visible when their values can no longer be decrypted. Readable older vaults upgrade automatically on the next read. Names in older vaults that are already unreadable still require the original key.
+
+### Fixed
+
+- Keep conversation drawers below native Windows window controls.
+- Stop agent runs with a specific vault error before provider launch when a project vault cannot be opened, leaving the vault file intact.
+- Show known secret names from current-format vault metadata when decryption fails, and prevent edits until vault access is restored.
+
+---
+
 ## [v0.35] — 2026-12-13
 
 Simplify projects and refresh agent model choices.

@@ -1113,11 +1113,28 @@ public sealed class AgentRunner
         var psi = ProcessLifecycleManager.BuildProcessStartInfo(
             ctx, invocation.Arguments, invocation.FileName, run.RunId);
         RtkIntegrationService.ApplyEnvironment(psi, rtkStatus);
-        var projectSecrets = _projectSecrets is null
-            ? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-            : new Dictionary<string, string>(
-                await _projectSecrets.ReadForInjectionAsync(ctx.ProjectSlug, ct),
-                StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, string> projectSecrets;
+        try
+        {
+            projectSecrets = _projectSecrets is null
+                ? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                : new Dictionary<string, string>(
+                    await _projectSecrets.ReadForInjectionAsync(ctx.ProjectSlug, ct),
+                    StringComparer.OrdinalIgnoreCase);
+        }
+        catch (Exception ex) when (ex is ProjectSecretProtectionUnavailableException
+                                   or PlatformNotSupportedException or CryptographicException
+                                   or InvalidDataException or JsonException)
+        {
+            TryDeleteFile(invocation.TemporaryFile);
+            TryDeleteDirectory(invocation.TemporaryDirectory);
+            _logger.LogWarning(ex, "Project secret vault unavailable for {ProjectSlug} run={RunId}",
+                ctx.ProjectSlug, run.RunId);
+            run.Push(new StreamEvent(DateTime.UtcNow, "error",
+                "Agent launch blocked: the project secret vault cannot be opened. " +
+                "Restore its original key, or back up and move the vault file aside before re-entering secrets."));
+            return new SpawnResult(-1, 0, false, FallbackReason.None);
+        }
         // Apply vault values last: automation/model configuration cannot shadow a protected secret.
         foreach (var (name, value) in projectSecrets) psi.Environment[name] = value;
         if (!ApplyProviderCredentials(psi, ctx.Target.Provider, projectSecrets, out var credentialError))

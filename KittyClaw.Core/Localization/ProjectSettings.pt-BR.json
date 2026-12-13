@@ -68,6 +68,8 @@
   "SecretUpdated": "Última substituição",
   "ReplaceSecret": "Substituir segredo",
   "NoSecrets": "Nenhum segredo salvo.",
+  "SecretVaultUnavailable": "O cofre de segredos do projeto não pode ser descriptografado com a conta ou chave atual. O arquivo não foi alterado. Restaure a chave original ou faça backup e mova o arquivo antes de cadastrar os segredos novamente. Os nomes exibidos não foram verificados.",
+  "SecretNamesUnavailable": "Nenhum nome pôde ser lido deste cofre. Os formatos antigos criptografavam os nomes junto com os valores.",
   "EnterReplacement": "Insira um novo valor para substituir este segredo.",
   "SecretSaved": "Segredo salvo com segurança.",
   "SecretDeleted": "Segredo excluído.",
