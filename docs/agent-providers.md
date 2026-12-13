@@ -42,8 +42,13 @@ the final drain so descendants cannot keep discovery blocked. Timeout cleanup us
 final drain of at most five seconds. The synchronous wrapper does not capture the caller's
 synchronization context.
 
-Restart KittyClaw, or use **Check again** in Global settings, after changing `PATH` or a
-`KITTYCLAW_*_BIN` override.
+Restart KittyClaw after changing `PATH` or a `KITTYCLAW_*_BIN` override; a running process
+does not inherit later environment changes. Use **Check again** after installing a CLI in
+an already discoverable location.
+
+For Codex, **Check again** also retries discovery after an earlier miss. Windows Store
+installations are located through the current user's registered app package when Codex is
+not on KittyClaw's `PATH`.
 
 ## Companion tools
 

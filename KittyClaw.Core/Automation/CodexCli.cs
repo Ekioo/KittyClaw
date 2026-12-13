@@ -1,3 +1,4 @@
+using Microsoft.Win32;
 using KittyClaw.Core.Services;
 
 namespace KittyClaw.Core.Automation;
@@ -80,10 +81,48 @@ public static class CodexCli
             }
         }
 
-        return OperatingSystem.IsWindows()
-            ? ResolveDesktopBinary(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "OpenAI", "Codex", "bin"), IsUsableBinary)
-            : null;
+        if (!OperatingSystem.IsWindows()) return null;
+
+        return ResolveDesktopBinary(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                   "OpenAI", "Codex", "bin"), IsUsableBinary)
+               ?? ResolvePackagedDesktopBinary(GetPackagedDesktopRoots(), IsUsableBinary);
+    }
+
+    private static IEnumerable<string> GetPackagedDesktopRoots()
+    {
+        const string packagesKey = @"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages";
+        var roots = new List<string>();
+        try
+        {
+            using var packages = Registry.CurrentUser.OpenSubKey(packagesKey);
+            if (packages is null) return roots;
+            foreach (var name in packages.GetSubKeyNames().Where(name =>
+                         name.StartsWith("OpenAI.Codex_", StringComparison.OrdinalIgnoreCase)))
+            {
+                try
+                {
+                    using var package = packages.OpenSubKey(name);
+                    if (package?.GetValue("PackageRootFolder") is string root && !string.IsNullOrWhiteSpace(root))
+                        roots.Add(root);
+                }
+                catch (System.Security.SecurityException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+        }
+        catch (System.Security.SecurityException) { }
+        catch (UnauthorizedAccessException) { }
+        catch (IOException) { }
+        return roots;
+    }
+
+    /// <summary>Store packages expose their install path in the current user's package registry.</summary>
+    internal static string? ResolvePackagedDesktopBinary(IEnumerable<string> roots, Func<string, bool> probe)
+    {
+        foreach (var candidate in roots.Select(root => new FileInfo(Path.Combine(root, "app", "resources", "codex.exe")))
+                     .Where(file => file.Exists)
+                     .OrderByDescending(file => file.LastWriteTimeUtc))
+            if (probe(candidate.FullName)) return candidate.FullName;
+        return null;
     }
 
     /// <summary>The desktop app's CLI may not be in Explorer's inherited PATH.</summary>
@@ -109,6 +148,8 @@ public static class CodexCli
 
     private static bool IsUsableBinary(string path) =>
         File.Exists(path) && ProcessRunner.ProbeSync(path, "--version", TimeSpan.FromSeconds(5));
+
+    internal static void RefreshDetection() => _binary = new Lazy<string?>(ResolveBinary);
 
     internal static void ResetForTests() =>
         _binary = new Lazy<string?>(ResolveBinary);

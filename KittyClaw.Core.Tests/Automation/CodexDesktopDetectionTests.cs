@@ -31,4 +31,26 @@ public sealed class CodexDesktopDetectionTests
         var missing = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
         Assert.Null(CodexCli.ResolveDesktopBinary(missing, _ => throw new InvalidOperationException()));
     }
+
+    [Fact]
+    public void PackagedDesktopInstallation_UsesNewestUsableExecutable()
+    {
+        using var temp = new Helpers.TempDir();
+        var oldRoot = Path.Combine(temp.Path, "old-package");
+        var newRoot = Path.Combine(temp.Path, "new-package");
+        var oldBinary = Path.Combine(oldRoot, "app", "resources", "codex.exe");
+        var newBinary = Path.Combine(newRoot, "app", "resources", "codex.exe");
+        foreach (var binary in new[] { oldBinary, newBinary })
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(binary)!);
+            File.WriteAllText(binary, "synthetic executable fixture");
+        }
+        File.SetLastWriteTimeUtc(oldBinary, DateTime.UtcNow.AddDays(-2));
+        File.SetLastWriteTimeUtc(newBinary, DateTime.UtcNow.AddDays(-1));
+
+        var roots = new[] { oldRoot, Path.Combine(temp.Path, "incomplete"), newRoot };
+        Assert.Equal(newBinary, CodexCli.ResolvePackagedDesktopBinary(roots, _ => true));
+        Assert.Equal(oldBinary, CodexCli.ResolvePackagedDesktopBinary(roots, path => path != newBinary));
+        Assert.Null(CodexCli.ResolvePackagedDesktopBinary(roots, _ => false));
+    }
 }

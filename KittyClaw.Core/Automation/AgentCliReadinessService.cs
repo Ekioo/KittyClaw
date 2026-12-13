@@ -13,6 +13,7 @@ public sealed class AgentCliReadinessService
     private readonly Func<string?> _resolveCopilot;
     private readonly Func<string, string, TimeSpan, Task<bool>> _probe;
     private readonly TimeSpan _probeTimeout;
+    private readonly bool _refreshCodexDetection;
 
     public AgentCliReadinessService()
         : this(
@@ -22,7 +23,8 @@ public sealed class AgentCliReadinessService
             () => MistralCli.Binary,
             () => CopilotCli.Binary,
             ProbeProcessAsync,
-            ProbeTimeout)
+            ProbeTimeout,
+            refreshCodexDetection: true)
     {
     }
 
@@ -33,7 +35,8 @@ public sealed class AgentCliReadinessService
         Func<string?> resolveMistral,
         Func<string?> resolveCopilot,
         Func<string, string, TimeSpan, Task<bool>> probe,
-        TimeSpan? probeTimeout = null)
+        TimeSpan? probeTimeout = null,
+        bool refreshCodexDetection = false)
     {
         _resolveClaude = resolveClaude;
         _resolveCodex = resolveCodex;
@@ -42,10 +45,13 @@ public sealed class AgentCliReadinessService
         _resolveCopilot = resolveCopilot;
         _probe = probe;
         _probeTimeout = probeTimeout ?? ProbeTimeout;
+        _refreshCodexDetection = refreshCodexDetection;
     }
 
     public async Task<CliReadiness> ProbeAsync()
     {
+        // A provider installed after startup must be discoverable by Check again.
+        if (_refreshCodexDetection) CodexCli.RefreshDetection();
         var git = ProbeSafelyAsync(() => "git", "--version");
         var claude = ProbeSafelyAsync(_resolveClaude, "--version");
         var codex = ProbeSafelyAsync(_resolveCodex, "--version");
