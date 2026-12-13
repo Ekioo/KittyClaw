@@ -4,6 +4,14 @@ All notable changes to KittyClaw.
 
 ## [Unreleased]
 
+## [v0.35] — 2026-12-13
+
+Simplify projects and refresh agent model choices.
+
+### Highlights
+
+Project member management and manual ticket assignment are removed. New instruction chats select a model directly. Existing member and assignment records are removed during project database migration; integrations using member endpoints or assignee fields must be updated.
+
 ### Added
 
 - Offer GPT-6.3 Astra in Codex, Mistral Large 4 in Vibe, and GPT-6.3 Astra, Claude Fable, and Gemini 4 Neon in Copilot selectors.
@@ -12,9 +20,21 @@ All notable changes to KittyClaw.
 
 - Refresh estimated model prices, including GPT-5.6, older selectable Claude models, Grok 4.3, and GLM 5.4; prefer the current DeepSeek Flash alias.
 
+### Fixed
+
+- Detect Codex in registered Windows app packages.
+- Allow clearing a configured project integration branch.
+
+### Security
+
+- Prevent ticket data from expanding program-action secret environment bindings.
+
 ### Removed
 
+- **Breaking API change:** remove project members, manual ticket assignments, member endpoints, and assignee fields.
 - Remove automatic and manual creation of project release analysis tickets and the associated project settings.
+
+---
 
 ## [v0.34] — 2026-12-06
 
