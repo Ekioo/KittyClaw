@@ -16,9 +16,14 @@
      @oncontextmenu:preventDefault
      @oncontextmenu:stopPropagation
      @onclick="OnClickHandler">
-    @if (_coverImageUrl is not null)
+    @if (_coverImages.Length > 0)
     {
-        <img class="ticket-cover-image" src="@_coverImageUrl" alt="" loading="lazy" decoding="async" draggable="false" />
+        <ticket-cover @key="_coverImages" aria-hidden="true">
+            @foreach (var url in _coverImages)
+            {
+                <img class="ticket-cover-image" src="@url" alt="" loading="lazy" decoding="async" draggable="false" />
+            }
+        </ticket-cover>
     }
     <div class="ticket-card-top">
         <div class="ticket-card-statuses">
@@ -96,6 +101,7 @@
 @code {
     private string RunName(string name) => ColumnDisplayName.Resolve(name, Columns, L["TicketCurrentColumn"]);
     [Parameter] public TicketSummary Ticket { get; set; } = null!;
+    [Parameter] public string[]? AttachmentImages { get; set; }
     [Parameter] public bool IsSelected { get; set; }
     [Parameter] public bool IsDragging { get; set; }
     [Parameter] public bool IsCardTarget { get; set; }
@@ -114,13 +120,17 @@
     [Parameter] public EventCallback OnEnterSubKanban { get; set; }
 
     private string? _coverDescription;
-    private string? _coverImageUrl;
+    private string[]? _coverAttachments;
+    private string[] _coverImages = [];
 
     protected override void OnParametersSet()
     {
-        if (_coverDescription == Ticket.Description) return;
+        if (_coverDescription == Ticket.Description && ReferenceEquals(_coverAttachments, AttachmentImages)) return;
         _coverDescription = Ticket.Description;
-        _coverImageUrl = KittyClaw.Web.Markdown.TicketCoverImage.Find(Ticket.Description);
+        _coverAttachments = AttachmentImages;
+        var images = KittyClaw.Web.Markdown.TicketCoverImage.FindAll(Ticket.Description, AttachmentImages);
+        // Keep the keyed element and its animation alive across unrelated board refreshes.
+        if (!_coverImages.SequenceEqual(images)) _coverImages = images;
     }
 
     private Task OnDragStartHandler() => OnDragStart.InvokeAsync();

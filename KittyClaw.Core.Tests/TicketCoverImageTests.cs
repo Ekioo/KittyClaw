@@ -17,5 +17,14 @@ public class TicketCoverImageTests
     [InlineData("A description without images", null)]
     [InlineData("", null)]
     public void FindsFirstSafeMarkdownImage(string description, string? expected)
-        => Assert.Equal(expected, TicketCoverImage.Find(description));
+        => Assert.Equal(expected, TicketCoverImage.FindAll(description).FirstOrDefault());
+
+    [Fact]
+    public void MergesMarkdownAndAttachmentsInOrderWithoutRepeatingInlineImages()
+    {
+        const string description = "![A](/a.png) ![Ignore](javascript:alert) ![B][ref] ![A](/a.png)\n\n[ref]: /b.png";
+        Assert.Equal(["/a.png", "/b.png", "/c.png"], TicketCoverImage.FindAll(description, ["/b.png", "/c.png"]));
+        Assert.Equal(["/c.png"], TicketCoverImage.FindAll(null, ["/c.png"]));
+        Assert.Empty(TicketCoverImage.FindAll("No images"));
+    }
 }

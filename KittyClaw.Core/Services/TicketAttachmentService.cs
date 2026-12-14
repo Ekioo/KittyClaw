@@ -188,6 +188,23 @@ public sealed partial class TicketAttachmentService(ProjectService projects)
         }
     }
 
+    public async Task<Dictionary<int, string[]>> ListBoardImageUrlsAsync(string slug, CancellationToken ct = default)
+    {
+        await using var db = projects.GetProjectDb(slug);
+        await EnsureSchemaAsync(db, ct);
+        // Ordinary uploads (including older ones) have no stored image type. The preview
+        // route verifies the bytes before serving any of these candidates as images.
+        var files = await db.TicketAttachments
+            .Where(a => a.DeletedAt == null)
+            .OrderBy(a => a.CreatedAt).ThenBy(a => a.Id)
+            .Select(a => new { a.TicketId, a.Id, a.FileName, a.ImageContentType })
+            .ToListAsync(ct);
+        return files.Where(a => a.ImageContentType != null ||
+                Path.GetExtension(a.FileName).ToLowerInvariant() is ".png" or ".jpg" or ".jpeg" or ".gif" or ".webp")
+            .GroupBy(a => a.TicketId)
+            .ToDictionary(g => g.Key, g => g.Select(a => PreviewUrl(slug, a.TicketId, a.Id)).ToArray());
+    }
+
     public async Task<List<TicketAttachment>?> ListAsync(string slug, int ticketId, CancellationToken ct)
     {
         if (await projects.GetProjectAsync(slug) is null) return null;

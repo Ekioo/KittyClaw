@@ -9,6 +9,7 @@
 @using KittyClaw.Web.Extensions
 @inject ProjectService ProjectService
 @inject TicketService TicketService
+@inject TicketAttachmentService AttachmentService
 @inject KittyClaw.Web.Services.BoardFilterState FilterState
 @inject KittyClaw.Web.Services.BoardSortState SortState
 @inject KittyClaw.Web.Services.BoardUpdateNotifier BoardUpdateNotifier
@@ -192,6 +193,7 @@ else
                             <BoardTicketCard
                                 @key="ticket.Id"
                                 Ticket="ticket"
+                                AttachmentImages="_attachmentImages.GetValueOrDefault(ticket.Id)"
                                 ColRole="col.Role"
                                 IsSelected="@(_openTicketId == ticket.Id || _focusedTicketId == ticket.Id)"
                                 IsDragging="@(_draggedTicket?.Id == ticket.Id)"
@@ -509,6 +511,7 @@ else
 
     private Project? _project;
     private List<TicketSummary> _tickets = [];
+    private Dictionary<int, string[]> _attachmentImages = [];
     private List<BoardColumn> _columns = [];
     private bool _columnsLoaded;
     private HashSet<int> _activeProcessorColumnIds = [];
@@ -618,8 +621,14 @@ else
     private async Task RefreshTicketsAsync()
     {
         await _ticketRefreshGuard.ApplyLatestAsync(
-            () => TicketService.ListTicketsAsync(Slug),
-            tickets => _tickets = tickets);
+            async () =>
+            {
+                var slug = Slug;
+                var tickets = await TicketService.ListTicketsAsync(slug);
+                var images = await AttachmentService.ListBoardImageUrlsAsync(slug);
+                return (tickets, images);
+            },
+            result => (_tickets, _attachmentImages) = result);
     }
 
     private async Task LoadSelectedPipelineColumnsAsync()
@@ -775,6 +784,7 @@ else
         {
             _project = initial.Project;
             _tickets = initial.Tickets;
+            _attachmentImages = initial.AttachmentImages;
             _columns = initial.Columns;
             _columnsLoaded = true;
             _pipelines = initial.Pipelines;
@@ -820,7 +830,7 @@ else
         _initialStateSubscription = InitialState.RegisterOnPersisting(() =>
         {
             if (_project is not null)
-                InitialState.PersistAsJson($"board:{Slug}", new InitialBoardData(_project, _tickets, _columns,
+                InitialState.PersistAsJson($"board:{Slug}", new InitialBoardData(_project, _tickets, _attachmentImages, _columns,
                     _pipelines, _selectedPipelineId, _activeProcessorColumnIds, _pendingApprovalCount,
                     _routingPolicies.ToDictionary(p => p.Key,
                         p => new InitialRoutingPolicy(p.Value.IsRestricted, p.Value.AllowedTargetColumnIds.ToHashSet()))));
@@ -830,7 +840,7 @@ else
 
     private PersistingComponentStateSubscription _initialStateSubscription;
     public sealed record InitialRoutingPolicy(bool IsRestricted, HashSet<int> AllowedTargetColumnIds);
-    public sealed record InitialBoardData(Project Project, List<TicketSummary> Tickets, List<BoardColumn> Columns,
+    public sealed record InitialBoardData(Project Project, List<TicketSummary> Tickets, Dictionary<int, string[]> AttachmentImages, List<BoardColumn> Columns,
         List<Pipeline> Pipelines, int? SelectedPipelineId, HashSet<int> ActiveProcessorColumnIds,
         int PendingApprovalCount, Dictionary<int, InitialRoutingPolicy> RoutingPolicies);
 

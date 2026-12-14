@@ -8,9 +8,12 @@ public static class TicketCoverImage
 {
     private static readonly MarkdownPipeline Pipeline = CommentMarkdownPipeline.Build();
 
-    public static string? Find(string? description)
+    public static string[] FindAll(string? description, IEnumerable<string>? attachmentImages = null)
+        => DescriptionImages(description).Concat(attachmentImages ?? []).Distinct(StringComparer.Ordinal).ToArray();
+
+    private static IEnumerable<string> DescriptionImages(string? description)
     {
-        if (string.IsNullOrWhiteSpace(description)) return null;
+        if (string.IsNullOrWhiteSpace(description)) yield break;
 
         var document = Markdig.Markdown.Parse(description, Pipeline);
         foreach (var image in document.Descendants<LinkInline>().Where(link => link.IsImage))
@@ -19,13 +22,11 @@ public static class TicketCoverImage
             if (string.IsNullOrWhiteSpace(url)) continue;
             // Root-relative URLs are interpreted as file URIs on Unix.
             if (!url.StartsWith("//") && !url.Contains('\\') && !url.Contains(':'))
-                return url;
-            if (Uri.TryCreate(url, UriKind.Absolute, out var absolute))
+                yield return url;
+            else if (Uri.TryCreate(url, UriKind.Absolute, out var absolute))
             {
-                if (absolute.Scheme is "http" or "https") return url;
+                if (absolute.Scheme is "http" or "https") yield return url;
             }
         }
-
-        return null;
     }
 }

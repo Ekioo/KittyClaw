@@ -2,8 +2,8 @@
 
 The REST API can attach any nonempty file up to 100 MiB to an existing ticket.
 Ticket attachments live in private attachment storage. The download route
-serves original bytes as an opaque file. Raster images added to a description
-also have a project-scoped preview URL for Markdown.
+serves original bytes as an opaque file. [Board cards](kanban-ui.md) can also
+preview PNG, JPEG, GIF and WebP attachments without inserting them into the description.
 
 ## API
 
@@ -50,6 +50,10 @@ Without the header each POST creates a new attachment, for backward compatibilit
 - `GET /api/projects/{slug}/tickets/{id}/attachments/{attachmentId}` downloads
   the original bytes, with `Content-Disposition: attachment`,
   `application/octet-stream`, `nosniff`, sandbox CSP and `Cache-Control: no-store`.
+- `GET /api/projects/{slug}/tickets/{id}/attachments/{attachmentId}/preview`
+  checks the file signature and serves supported raster images under the same
+  project access rules. Other files return 404. The board finds ordinary image
+  uploads by filename extension, including attachments saved before this feature.
 - `DELETE /api/projects/{slug}/tickets/{id}/attachments/{attachmentId}` accepts
   JSON `{ "author": "my-agent" }` and returns 204. Repeated deletion also returns
   204. It hides the attachment immediately, removes its generated discussion link,
