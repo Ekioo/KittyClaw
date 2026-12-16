@@ -25,6 +25,15 @@ The global Costs page aggregates durable agent and JEV cost records across regis
 - The atomic `cost-report-snapshot.json` cache in the KittyClaw data directory, retained across process restarts.
 - Blazor Server for the interactive page and accessible daily bar visualization.
 
+## Legacy Mistral Large 3 estimates (2026-12-17)
+
+Saved Vibe selections using `mistral-large-3` or `mistral-large-2512` now have an
+estimate. [Mistral's launch table](https://mistral.ai/news/mistral-3/) lists
+$0.50 input and $1.50 output per million tokens. The model has left the current
+pricing table. The $0.05 cache read estimate comes from the
+[historical price record](https://permillion.net/models/mistral--mistral-large-2512/).
+Separate writes use the uncached input price. Existing cost records are unchanged.
+
 ## Model rate refresh (2026-12-13)
 
 The selector now offers Codex GPT-6.3 Astra and Vibe's built-in Mistral Large 4 alias.

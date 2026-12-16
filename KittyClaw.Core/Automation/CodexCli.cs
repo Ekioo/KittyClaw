@@ -7,10 +7,35 @@ namespace KittyClaw.Core.Automation;
 public static class CodexCli
 {
     public const string ModelPrefix = "codex:";
-    private static Lazy<string?> _binary = new(ResolveBinary);
+    private static BinaryCache _binary = new(ResolveBinary);
 
     public static string? Binary => _binary.Value;
     public static bool IsInstalled => _binary.Value is not null;
+
+    internal sealed class BinaryCache(Func<string?> resolve)
+    {
+        private readonly object _lock = new();
+        private Lazy<string?> _cached = new(resolve);
+
+        public string? Value
+        {
+            get
+            {
+                lock (_lock)
+                {
+                    // Desktop updates remove versioned executables while KittyClaw stays open.
+                    if (_cached.Value is { } path && !File.Exists(path))
+                        _cached = new(resolve);
+                    return _cached.Value;
+                }
+            }
+        }
+
+        public void Refresh()
+        {
+            lock (_lock) _cached = new(resolve);
+        }
+    }
 
     public static bool IsCodexModel(string? model) =>
         model?.StartsWith(ModelPrefix, StringComparison.OrdinalIgnoreCase) == true;
@@ -32,8 +57,6 @@ public static class CodexCli
         "codex:gpt-6.1-terra",
         "codex:gpt-6-sol",
         "codex:gpt-6-luna",
-        "codex:gpt-5.6-sol",
-        "codex:gpt-5.6-terra",
         "codex:gpt-5.6-luna",
     ];
 
@@ -150,8 +173,8 @@ public static class CodexCli
     private static bool IsUsableBinary(string path) =>
         File.Exists(path) && ProcessRunner.ProbeSync(path, "--version", TimeSpan.FromSeconds(5));
 
-    internal static void RefreshDetection() => _binary = new Lazy<string?>(ResolveBinary);
+    internal static void RefreshDetection() => _binary.Refresh();
 
     internal static void ResetForTests() =>
-        _binary = new Lazy<string?>(ResolveBinary);
+        _binary = new BinaryCache(ResolveBinary);
 }

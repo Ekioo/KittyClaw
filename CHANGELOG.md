@@ -2,7 +2,30 @@
 
 All notable changes to KittyClaw.
 
-## [Unreleased]
+## [v0.35.2] — 2026-12-17
+
+Refresh model choices and improve Windows reconnections.
+
+### Highlights
+
+Copilot users can select Kimi K3.1 Pro where their plan allows it. Existing workflows keep their saved model IDs. If a provider has retired your model, choose a replacement before the next run.
+
+### Added
+
+- Animate ticket covers using images from descriptions and attachments.
+- Estimate token costs for saved Mistral Large 3 configurations using historical rates.
+
+### Changed
+
+- Remove retired Copilot choices including Claude Fable 5, Gemini 3.8 Flash, Gemini 4 Argon and Grok 4.6.
+- Hide GPT-5.6 Sol and Terra in Codex and deprecated Large 3, Medium and Devstral Small choices in Vibe.
+
+### Fixed
+
+- Rediscover the Codex desktop executable when an update removes its cached version directory.
+- Stop the Windows remote connector when its host exits abruptly and reuse identical verified executables during reconnection.
+
+---
 
 ## [v0.35.1] — 2026-12-13
 

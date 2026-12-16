@@ -8,17 +8,27 @@ namespace KittyClaw.Core.Tests.Automation;
 public sealed class CopilotSupportTests
 {
     [Fact]
-    public async Task Catalog_includes_cli_default_and_current_model_families()
+    public void Catalog_includes_cli_default_and_current_model_families()
     {
         Assert.Contains("copilot:default", CopilotCli.Models);
         Assert.Contains("copilot:gpt-6.3-astra", CopilotCli.Models);
         Assert.Contains("copilot:gpt-6.2-astra", CopilotCli.Models);
         Assert.Contains("copilot:claude-fable-5.2", CopilotCli.Models);
         Assert.Contains("copilot:claude-sonnet-5.5", CopilotCli.Models);
-        Assert.Contains("copilot:gemini-4-argon", CopilotCli.Models);
+        Assert.Contains("copilot:kimi-k3.1-pro", CopilotCli.Models);
         Assert.Contains("copilot:gemini-4-neon", CopilotCli.Models);
         Assert.Null(CopilotCli.ToCliModel("copilot:default"));
         Assert.Equal("gpt-6.2-astra", CopilotCli.ToCliModel("copilot:gpt-6.2-astra"));
+    }
+
+    [Fact]
+    public void Retired_models_are_hidden_but_saved_identifiers_are_preserved()
+    {
+        foreach (var id in new[] { "claude-fable-5", "gemini-4-argon", "gemini-3.8-flash", "grok-4.6" })
+        {
+            Assert.DoesNotContain("copilot:" + id, CopilotCli.Models);
+            Assert.Equal(id, CopilotCli.ToCliModel("copilot:" + id));
+        }
     }
 
     [Fact]
