@@ -118,6 +118,10 @@ remote browser login. Readiness loss clears the online state. Unexpected exit or
 transient broker/network failure reconnects with bounded exponential backoff and
 jitter. Retired identities, ownership failures and unsupported platforms await
 owner intervention. Shutdown and pause cancel the attempt and kill the child tree.
+The shared process runner also places the connector in a Windows kill-on-close
+job, so an abrupt host exit cannot leave it running. Reconnection reuses an
+installed executable when its bytes match the verified asset, avoiding attempts
+to replace an identical executable still locked by an older process.
 
 ## Origin and browser protection
 

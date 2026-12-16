@@ -26,6 +26,36 @@ public sealed class CodexDesktopDetectionTests
     }
 
     [Fact]
+    public async Task CachedDesktopInstallation_IsRediscoveredAfterUpdateRemovesBinary()
+    {
+        using var temp = new Helpers.TempDir();
+        var oldBinary = Path.Combine(temp.Path, "old-version", "codex.exe");
+        Directory.CreateDirectory(Path.GetDirectoryName(oldBinary)!);
+        File.WriteAllText(oldBinary, "synthetic executable fixture");
+        var probes = 0;
+        var cache = new CodexCli.BinaryCache(() => CodexCli.ResolveDesktopBinary(temp.Path, _ =>
+        {
+            Interlocked.Increment(ref probes);
+            return true;
+        }));
+        Assert.Equal(oldBinary, cache.Value);
+        Assert.Equal(oldBinary, cache.Value);
+        Assert.Equal(1, probes);
+
+        var newBinary = Path.Combine(temp.Path, "new-version", "codex.exe");
+        Directory.CreateDirectory(Path.GetDirectoryName(newBinary)!);
+        File.WriteAllText(newBinary, "synthetic updated executable fixture");
+        File.Delete(oldBinary);
+
+        var results = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(() => cache.Value)));
+        Assert.All(results, binary => Assert.Equal(newBinary, binary));
+        Assert.Equal(2, probes);
+
+        File.Delete(newBinary);
+        Assert.Null(cache.Value);
+    }
+
+    [Fact]
     public void MissingDesktopInstallation_DoesNotRunProbe()
     {
         var missing = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
@@ -52,5 +82,20 @@ public sealed class CodexDesktopDetectionTests
         Assert.Equal(newBinary, CodexCli.ResolvePackagedDesktopBinary(roots, _ => true));
         Assert.Equal(oldBinary, CodexCli.ResolvePackagedDesktopBinary(roots, path => path != newBinary));
         Assert.Null(CodexCli.ResolvePackagedDesktopBinary(roots, _ => false));
+    }
+
+    [Fact]
+    public void RefreshDetection_RetriesAfterAnEarlierMiss()
+    {
+        using var temp = new Helpers.TempDir();
+        var binary = Path.Combine(temp.Path, "codex.exe");
+        string? installed = null;
+        var cache = new CodexCli.BinaryCache(() => installed);
+        Assert.Null(cache.Value);
+
+        File.WriteAllText(binary, "synthetic executable fixture");
+        installed = binary;
+        cache.Refresh();
+        Assert.Equal(binary, cache.Value);
     }
 }

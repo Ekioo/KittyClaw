@@ -50,6 +50,10 @@ For Codex, **Check again** also retries discovery after an earlier miss. Windows
 installations are located through the current user's registered app package when Codex is
 not on KittyClaw's `PATH`.
 
+Codex desktop updates can replace its versioned executable directory while KittyClaw
+is open. If the cached executable disappears, KittyClaw discovers the current binary
+again before checking availability or dispatching a run.
+
 ## Companion tools
 
 The same settings grid includes JEV / TypeSafe (availability and secure API-key configuration)

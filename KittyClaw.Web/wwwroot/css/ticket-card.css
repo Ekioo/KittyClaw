@@ -11,13 +11,54 @@
     gap: 0.35rem;
     box-shadow: 0 1px 4px rgba(0,0,0,0.3);
 }
-.ticket-cover-image {
+ticket-cover {
     display: block;
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    flex: none;
     width: calc(100% + 1.6rem);
-    max-width: none;
-    height: auto;
+    aspect-ratio: 16 / 9;
     margin: -0.65rem -0.8rem 0;
     border-radius: 7px 7px 0 0;
+    pointer-events: none;
+}
+ticket-cover[hidden] { display: none; }
+.ticket-cover-image {
+    --pan: ticket-cover-pan 8s ease-in-out infinite var(--pan-direction, alternate);
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    opacity: 0;
+    /* Blend complementary opacity values within the isolated cover, including transparent PNGs. */
+    mix-blend-mode: plus-lighter;
+}
+.ticket-cover-image:nth-child(even) { --pan-direction: alternate-reverse; }
+.ticket-cover-image.previous {
+    animation: var(--pan), ticket-cover-fade-out .85s ease-in-out;
+}
+.ticket-cover-image.current {
+    z-index: 1;
+    opacity: 1;
+    animation: var(--pan), ticket-cover-fade .85s ease-in-out;
+}
+ticket-cover:not(.playing) .ticket-cover-image { animation-play-state: paused; }
+@keyframes ticket-cover-fade {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+@keyframes ticket-cover-fade-out {
+    from { opacity: 1; }
+    to { opacity: 0; }
+}
+@keyframes ticket-cover-pan {
+    from { transform: scale(1.02) translate(-.5%, -.5%); }
+    to { transform: scale(1.13) translate(2.5%, 2%); }
+}
+@media (prefers-reduced-motion: reduce) {
+    ticket-cover .ticket-cover-image:is(.current, .previous) { animation: none; }
 }
 .ticket-card:hover {
     border-color: var(--accent);

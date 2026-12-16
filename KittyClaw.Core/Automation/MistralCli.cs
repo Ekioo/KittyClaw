@@ -21,11 +21,7 @@ public static class MistralCli
     public static readonly IReadOnlyList<string> Models =
     [
         "mistral:mistral-large-4",
-        "mistral:mistral-large-3",
-        "mistral:mistral-medium-latest",
-        "mistral:mistral-medium-3.5",
         "mistral:zai-glm-5-3",
-        "mistral:devstral-small",
     ];
 
     public static Task<IReadOnlyList<string>> ListModelsAsync() =>

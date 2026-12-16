@@ -67,7 +67,7 @@ public static partial class Endpoints
             .WithTags("Attachments").WithSummary("Download the original ticket attachment.").Produces(200, contentType: "application/octet-stream").ProducesProblem(404);
         api.MapGet("/projects/{slug}/tickets/{id:int}/attachments/{attachmentId}/preview", (string slug, int id, string attachmentId, TicketAttachmentService files, HttpContext context, CancellationToken ct) =>
             ReadTicketAttachment(slug, id, attachmentId, files, context, ct, preview: true))
-            .WithTags("Attachments").WithSummary("Display a raster image attachment referenced in a ticket description.")
+            .WithTags("Attachments").WithSummary("Display a PNG, JPEG, GIF or WebP ticket attachment.")
             .Produces(200, contentType: "image/png", additionalContentTypes: ["image/jpeg", "image/gif", "image/webp"]).ProducesProblem(404);
     }
 
@@ -75,7 +75,7 @@ public static partial class Endpoints
         TicketAttachmentService files, HttpContext context, CancellationToken ct, bool preview)
     {
         var attachment = await files.FindAsync(slug, id, attachmentId, ct);
-        if (attachment is null || preview && attachment.ImageContentType is not ("image/png" or "image/jpeg" or "image/gif" or "image/webp"))
+        if (attachment is null)
             return Results.NotFound(new { error = "attachment_not_found" });
         FileStream stream;
         try { stream = new FileStream(files.BlobPath(attachment.Id), FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete); }
@@ -84,8 +84,26 @@ public static partial class Endpoints
         context.Response.Headers.CacheControl = "no-store";
         context.Response.Headers["X-Content-Type-Options"] = "nosniff";
         context.Response.Headers["Content-Security-Policy"] = "sandbox; default-src 'none'";
-        return preview ? Results.File(stream, attachment.ImageContentType)
-            : Results.File(stream, "application/octet-stream", attachment.FileName);
+        if (!preview) return Results.File(stream, "application/octet-stream", attachment.FileName);
+
+        try
+        {
+            var header = new byte[TicketImageFormat.HeaderLength];
+            var read = await stream.ReadAtLeastAsync(header, header.Length, throwOnEndOfStream: false, cancellationToken: ct);
+            var extension = TicketImageFormat.SniffExtension(header.AsSpan(0, read));
+            if (extension is null)
+            {
+                await stream.DisposeAsync();
+                return Results.NotFound(new { error = "attachment_not_found" });
+            }
+            stream.Position = 0;
+            return Results.File(stream, extension == "jpg" ? "image/jpeg" : "image/" + extension);
+        }
+        catch
+        {
+            await stream.DisposeAsync();
+            throw;
+        }
     }
 
     private static async Task<IResult> UploadTicketAttachment(string slug, int id, bool? inline, HttpRequest request,

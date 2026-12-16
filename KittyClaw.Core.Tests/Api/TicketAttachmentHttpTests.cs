@@ -67,6 +67,39 @@ public sealed class TicketAttachmentHttpTests : IClassFixture<TicketAttachmentHt
     }
 
     [Fact]
+    public async Task Board_previews_existing_regular_images_without_changing_the_description_or_download()
+    {
+        var (client, slug, id) = await Ticket();
+        using var lifetime = client;
+        var path = $"/api/projects/{slug}/tickets/{id}";
+        var bytes = Convert.FromBase64String(SamplePng);
+        using var form = Upload(bytes, "photo.PNG");
+        var response = await client.PostAsync(path + "/attachments", form);
+        var image = await response.Content.ReadFromJsonAsync<TicketAttachmentResponse>();
+        Assert.NotNull(image);
+        using var document = Upload("notes"u8.ToArray());
+        (await client.PostAsync(path + "/attachments", document)).EnsureSuccessStatusCode();
+
+        var files = _factory.Services.GetRequiredService<TicketAttachmentService>();
+        var urls = await files.ListBoardImageUrlsAsync(slug);
+        var url = Assert.Single(urls[id]);
+        Assert.Equal(image.Url + "/preview", url);
+        using var preview = await client.GetAsync(url);
+        Assert.Equal("image/png", preview.Content.Headers.ContentType!.MediaType);
+        Assert.Equal(bytes, await preview.Content.ReadAsByteArrayAsync());
+        using var download = await client.GetAsync(image.Url);
+        Assert.Equal("attachment", download.Content.Headers.ContentDisposition!.DispositionType);
+        Assert.DoesNotContain(image.Url, (await client.GetFromJsonAsync<JsonElement>(path)).GetProperty("description").GetString());
+        Assert.True(await files.DeleteAsync(slug, id, image.Id, "owner", default));
+        Assert.Empty(await files.ListBoardImageUrlsAsync(slug));
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(url)).StatusCode);
+
+        using var fake = Upload("<svg/>"u8.ToArray(), "fake.png");
+        var invalid = await (await client.PostAsync(path + "/attachments", fake)).Content.ReadFromJsonAsync<TicketAttachmentResponse>();
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(invalid!.Url + "/preview")).StatusCode);
+    }
+
+    [Fact]
     public async Task Inline_upload_renders_only_an_image_in_the_description_and_can_be_removed()
     {
         var (client, slug, id) = await Ticket();

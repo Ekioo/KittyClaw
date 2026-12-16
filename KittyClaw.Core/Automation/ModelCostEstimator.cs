@@ -8,7 +8,7 @@ namespace KittyClaw.Core.Automation;
 /// </summary>
 public static class ModelCostEstimator
 {
-    public const string RateCardVersion = "2026-12-13";
+    public const string RateCardVersion = "2026-12-17";
 
     public static bool TryEstimate(
         string? model,
@@ -59,6 +59,8 @@ public static class ModelCostEstimator
             "zai-glm-5-4" or "zai-glm-5-3" => new(1.4m, 4.4m, 0.14m, 1.4m),
             "zai-glm-5-3-flash" => new(0.15m, 0.5m, 0.03m, 0.15m),
             "mistral-large-4" or "mistral-large-4-0" => new(0.7m, 2.1m, 0.07m, 0.7m),
+            // Legacy Vibe selections. Large 3 uses historical prices (see docs/cost-reporting.md).
+            "mistral-large-3" or "mistral-large-2512" => new(0.5m, 1.5m, 0.05m, 0.5m),
             "mistral-medium-latest" => new(1.5m, 7.5m, 0.15m, 1.5m),
             "mistral-medium-3.5" or "mistral-medium-3-5" => new(1.5m, 7.5m, 0.15m, 1.5m),
             "devstral-small" or "devstral-small-latest" => new(0.1m, 0.3m, 0.01m, 0.1m),

@@ -5,6 +5,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using KittyClaw.Core.Services;
 
 namespace KittyClaw.Web.Services;
 
@@ -104,10 +105,29 @@ public sealed class CloudflaredRuntime(RemoteAccessStore store) : ICloudflaredRu
             }
             else File.Copy(cached, staged, true);
             if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(staged, UnixFileMode.UserRead | UnixFileMode.UserExecute);
-            File.Move(staged, executable, true);
+            await PromoteExecutableAsync(staged, executable, ct);
             return executable;
         }
         finally { if (File.Exists(staged)) File.Delete(staged); }
+    }
+
+    internal static async Task PromoteExecutableAsync(string staged, string executable, CancellationToken ct)
+    {
+        if (File.Exists(executable))
+        {
+            await using var installed = File.OpenRead(executable);
+            await using var verified = File.OpenRead(staged);
+            var installedHash = await SHA256.HashDataAsync(installed, ct);
+            var verifiedHash = await SHA256.HashDataAsync(verified, ct);
+            // Reuse identical verified bytes: Windows cannot replace a running executable.
+            if (CryptographicOperations.FixedTimeEquals(installedHash, verifiedHash))
+            {
+                if (!OperatingSystem.IsWindows())
+                    File.SetUnixFileMode(executable, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+                return;
+            }
+        }
+        File.Move(staged, executable, true);
     }
 
     internal static ProcessStartInfo StartInfo(string executable, string token, int metricsPort)
@@ -132,18 +152,22 @@ public sealed class CloudflaredRuntime(RemoteAccessStore store) : ICloudflaredRu
         reservation.Start();
         var metricsPort = ((IPEndPoint)reservation.LocalEndpoint).Port;
         reservation.Stop();
-        using var process = new Process { StartInfo = StartInfo(executable, tunnelToken, metricsPort) };
-        process.Start();
-        process.StartInfo.Environment.Remove("TUNNEL_TOKEN");
-        void Kill() { try { if (!process.HasExited) process.Kill(entireProcessTree: true); } catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { } }
-        using var registration = cancellationToken.Register(Kill);
-        // Upstream diagnostics can contain sensitive values. Drain without logging.
-        var stdout = process.StandardOutput.BaseStream.CopyToAsync(Stream.Null);
-        var stderr = process.StandardError.BaseStream.CopyToAsync(Stream.Null);
+        await SuperviseAsync(StartInfo(executable, tunnelToken, metricsPort), metricsPort, readiness, cancellationToken);
+    }
+
+    internal static async Task SuperviseAsync(ProcessStartInfo startInfo, int metricsPort,
+        Action<bool> readiness, CancellationToken cancellationToken)
+    {
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        // The shared runner owns a Windows kill-on-close job, including on an abrupt host exit.
+        // Upstream diagnostics can contain sensitive values. Discard both streams as bytes.
+        var processTask = ProcessRunner.RunAsync(startInfo, Timeout.InfiniteTimeSpan, lifetime.Token,
+            standardOutput: Stream.Null, standardError: Stream.Null);
+        startInfo.Environment.Remove("TUNNEL_TOKEN");
         try
         {
             using var probe = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false }) { Timeout = TimeSpan.FromSeconds(2) };
-            while (!process.HasExited)
+            while (!processTask.IsCompleted)
             {
                 var ready = false;
                 try
@@ -156,13 +180,14 @@ public sealed class CloudflaredRuntime(RemoteAccessStore store) : ICloudflaredRu
                 readiness(ready);
                 await Task.Delay(TimeSpan.FromSeconds(2), cancellationToken);
             }
+            await processTask;
         }
         finally
         {
-            readiness(false);
-            Kill();
-            await process.WaitForExitAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10));
-            await Task.WhenAll(stdout, stderr).WaitAsync(TimeSpan.FromSeconds(5));
+            lifetime.Cancel();
+            try { await processTask; }
+            catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+            finally { readiness(false); }
         }
     }
 }

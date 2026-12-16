@@ -77,6 +77,15 @@ public sealed class ModelCostEstimatorTests
     }
 
     [Theory]
+    [InlineData("mistral:mistral-large-3")]
+    [InlineData("mistral-large-2512")]
+    public void LegacyLarge3_UsesHistoricalRates(string model)
+    {
+        Assert.True(ModelCostEstimator.TryEstimate(model, 100_000, 10_000, 50_000, 1_000, out var cost));
+        Assert.Equal(0.068m, cost);
+    }
+
+    [Theory]
     [InlineData("mistral:mistral-large-4-0", 3.57)]
     [InlineData("mistral:mistral-large-4", 3.57)]
     [InlineData("mistral:mistral-medium-3.5", 10.65)]
